@@ -4,6 +4,7 @@ import com.cibertec.proyectofinal1.enums.TipoDueno;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Table(name = "puesto")
@@ -11,7 +12,7 @@ import java.time.LocalDateTime;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
+@Builder(toBuilder = true)
 public class PuestoEntity {
 
     @Id
@@ -31,6 +32,7 @@ public class PuestoEntity {
     // Un puesto pertenece a un socio. Es LAZY porque no siempre necesitamos el socio.
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "socio_id")
+    @JsonIgnore
     private SocioEntity socio;
 
     @Column(name = "activo", nullable = false)

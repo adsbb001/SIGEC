@@ -6,4 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface IPuestoRepository extends JpaRepository<PuestoEntity,Integer> {
+    boolean existsByCodigo(String codigo);
+    boolean existsByCodigoAndIdNot(String codigo, Integer id);
 }

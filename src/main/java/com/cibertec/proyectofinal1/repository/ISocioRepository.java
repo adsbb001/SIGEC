@@ -6,4 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ISocioRepository extends JpaRepository<SocioEntity,Integer> {
+    boolean existsByDocumento(String documento);
+    boolean existsByDocumentoAndIdNot(String documento, Integer id);
 }

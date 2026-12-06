@@ -3,7 +3,6 @@ package com.cibertec.proyectofinal1.controller;
 import com.cibertec.proyectofinal1.dto.request.SocioRequest;
 import com.cibertec.proyectofinal1.dto.response.SocioResponse;
 import com.cibertec.proyectofinal1.service.ISocioService;
-import com.cibertec.proyectofinal1.service.SocioService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
