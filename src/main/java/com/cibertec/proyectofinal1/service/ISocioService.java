@@ -15,4 +15,5 @@ public interface ISocioService {
     SocioResponse actualizar(Integer id,SocioRequest request);
     void eliminar(Integer id);
     List<SocioResponse> buscar(String texto);
+    SocioResponse activar(Integer id);
 }

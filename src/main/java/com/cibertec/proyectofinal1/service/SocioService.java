@@ -45,6 +45,19 @@ public class SocioService implements ISocioService {
     }
 
     @Override
+    @Transactional
+    public SocioResponse activar(Integer id) {
+        SocioEntity socio = obtener(id);
+
+        SocioEntity activado = socio.toBuilder()
+                .activo(true)
+                .updatedAt(LocalDateTime.now())
+                .build();
+
+        return aResponse(iSocioRepository.save(activado));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public SocioResponse buscarPorId(Integer id) {
         return aResponse(obtener(id));
