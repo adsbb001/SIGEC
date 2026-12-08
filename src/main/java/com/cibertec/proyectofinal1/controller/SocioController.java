@@ -53,4 +53,9 @@ public class SocioController {
         }
         return ResponseEntity.ok(iSocioService.listarTodos());
     }
+
+    @PutMapping("/{id}/activar")
+    public ResponseEntity<SocioResponse> activar(@PathVariable Integer id) {
+        return ResponseEntity.ok(iSocioService.activar(id));
+    }
 }
