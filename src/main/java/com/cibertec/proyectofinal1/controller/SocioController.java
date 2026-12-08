@@ -18,12 +18,6 @@ public class SocioController {
 
     private final ISocioService iSocioService;
 
-    // GET /api/socios
-    @GetMapping
-    public ResponseEntity<List<SocioResponse>> listarTodos() {
-        return ResponseEntity.ok(iSocioService.listarTodos());
-    }
-
     // GET /api/socios/1
     @GetMapping("/{id}")
     public ResponseEntity<SocioResponse> buscarPorId(@PathVariable Integer id) {
@@ -49,5 +43,14 @@ public class SocioController {
     public ResponseEntity<Void> eliminar(@PathVariable Integer id) {
         iSocioService.eliminar(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping
+    public ResponseEntity<List<SocioResponse>> listar(
+            @RequestParam(required = false) String busqueda) {
+        if (busqueda != null && !busqueda.isBlank()) {
+            return ResponseEntity.ok(iSocioService.buscar(busqueda));
+        }
+        return ResponseEntity.ok(iSocioService.listarTodos());
     }
 }
