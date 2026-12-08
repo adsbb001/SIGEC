@@ -3,6 +3,9 @@ package com.cibertec.proyectofinal1.service;
 import com.cibertec.proyectofinal1.dto.request.SocioRequest;
 import com.cibertec.proyectofinal1.dto.response.SocioResponse;
 import com.cibertec.proyectofinal1.entity.SocioEntity;
+import com.cibertec.proyectofinal1.enums.EstadoCargo;
+import com.cibertec.proyectofinal1.repository.ICargoRepository;
+import com.cibertec.proyectofinal1.repository.IPuestoRepository;
 import com.cibertec.proyectofinal1.repository.ISocioRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -19,24 +22,32 @@ import java.util.List;
 public class SocioService implements ISocioService {
 
     private final ISocioRepository iSocioRepository;
+    private final IPuestoRepository iPuestoRepository;
+    private final ICargoRepository iCargoRepository;
     private final ObjectMapper objectMapper;
 
     @Override
     @Transactional(readOnly = true)
     public List<SocioResponse> listarTodos() {
-        return iSocioRepository.findAll()
+        return iSocioRepository.findAll().stream()
+                .map(this::aResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SocioResponse> buscar(String texto) {
+        return iSocioRepository
+                .findByNombresContainingIgnoreCaseOrDocumentoContainingIgnoreCase(texto, texto)
                 .stream()
-                .map(s -> objectMapper.convertValue(s, SocioResponse.class))
+                .map(this::aResponse)
                 .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public SocioResponse buscarPorId(Integer id) {
-        SocioEntity socio = iSocioRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Socio no encontrado: " + id));
-        return objectMapper.convertValue(socio, SocioResponse.class);
+        return aResponse(obtener(id));
     }
 
     @Override
@@ -55,45 +66,54 @@ public class SocioService implements ISocioService {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        SocioEntity guardado = iSocioRepository.save(socio);
-        return objectMapper.convertValue(guardado, SocioResponse.class);
+        return aResponse(iSocioRepository.save(socio));
     }
 
     @Override
     @Transactional
     public SocioResponse actualizar(Integer id, SocioRequest request) {
-        SocioEntity existente = iSocioRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "No se encontró el socio con id: " + id));
+        SocioEntity existente = obtener(id);
 
         if (iSocioRepository.existsByDocumentoAndIdNot(request.getDocumento(), id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Ya existe otro socio con el documento: " + request.getDocumento());
         }
 
-        SocioEntity socioActualizado = existente.toBuilder()
+        SocioEntity actualizado = existente.toBuilder()
                 .documento(request.getDocumento())
                 .nombres(request.getNombres())
                 .telefono(request.getTelefono())
                 .updatedAt(LocalDateTime.now())
                 .build();
 
-        SocioEntity guardado = iSocioRepository.save(socioActualizado);
-        return objectMapper.convertValue(guardado, SocioResponse.class);
+        return aResponse(iSocioRepository.save(actualizado));
     }
 
     @Override
     @Transactional
     public void eliminar(Integer id) {
-        SocioEntity existente = iSocioRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "No se encontro el socio con id: " + id));
+        SocioEntity socio = obtener(id);
 
-        SocioEntity desactivado = existente.toBuilder()
+        SocioEntity desactivado = socio.toBuilder()
                 .activo(false)
                 .updatedAt(LocalDateTime.now())
                 .build();
 
         iSocioRepository.save(desactivado);
+    }
+
+    private SocioEntity obtener(Integer id) {
+        return iSocioRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Socio no encontrado: " + id));
+    }
+
+    // ObjectMapper para los campos simples + los calculados a mano
+    private SocioResponse aResponse(SocioEntity socio) {
+        SocioResponse response = objectMapper.convertValue(socio, SocioResponse.class);
+        response.setTotalPuestos(iPuestoRepository.countBySocioId(socio.getId()));
+        response.setDeudaPendiente(
+                iCargoRepository.sumMontoBySocioIdAndEstado(socio.getId(), EstadoCargo.PENDIENTE));
+        return response;
     }
 }
