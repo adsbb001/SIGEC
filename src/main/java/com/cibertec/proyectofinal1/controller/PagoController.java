@@ -9,7 +9,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -20,7 +21,11 @@ public class PagoController {
     private final IPagoService iPagoService;
 
     @GetMapping
-    public ResponseEntity<List<PagoResponse>> listar() {
+    public ResponseEntity<List<PagoResponse>> listar(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
+        if (fecha != null) {
+            return ResponseEntity.ok(iPagoService.listarPorFecha(fecha));
+        }
         return ResponseEntity.ok(iPagoService.listarTodos());
     }
 
