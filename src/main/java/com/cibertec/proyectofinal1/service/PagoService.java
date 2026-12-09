@@ -151,6 +151,13 @@ public class PagoService implements IPagoService {
         return aResponse(iPagoRepository.save(pago));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<PagoResponse> listarPorFecha(LocalDate fecha) {
+        return iPagoRepository.findByFecha(fecha).stream().map(this::aResponse).toList();
+    }
+
+
     private PagoEntity obtener(Integer id) {
         return iPagoRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
