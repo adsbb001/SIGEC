@@ -19,7 +19,11 @@ public class PuestoController {
     private final PuestoService puestoService;
 
     @GetMapping
-    public ResponseEntity<List<PuestoResponse>> listar() {
+    public ResponseEntity<List<PuestoResponse>> listar(
+            @RequestParam(required = false) String busqueda) {
+        if (busqueda != null && !busqueda.isBlank()) {
+            return ResponseEntity.ok(puestoService.buscar(busqueda));
+        }
         return ResponseEntity.ok(puestoService.listarTodos());
     }
 

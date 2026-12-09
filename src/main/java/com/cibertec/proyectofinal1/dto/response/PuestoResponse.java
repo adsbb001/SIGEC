@@ -2,6 +2,8 @@ package com.cibertec.proyectofinal1.dto.response;
 
 import com.cibertec.proyectofinal1.enums.TipoDueno;
 import lombok.*;
+
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
@@ -15,4 +17,5 @@ public class PuestoResponse {
     private Boolean activo;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private BigDecimal deudaPendiente;
 }
