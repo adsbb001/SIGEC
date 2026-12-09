@@ -72,4 +72,9 @@ public interface ICargoRepository extends JpaRepository<CargoEntity,Integer> {
                                 @Param("ahora") LocalDateTime ahora,
                                 @Param("usuario") UsuarioEntity usuario,
                                 @Param("motivo") String motivo);
+
+    @Query("SELECT COALESCE(SUM(c.monto), 0) FROM CargoEntity c " +
+            "WHERE c.puesto.id = :puestoId AND c.estado = :estado")
+    BigDecimal sumMontoByPuestoIdAndEstado(@Param("puestoId") Integer puestoId,
+                                           @Param("estado") EstadoCargo estado);
 }

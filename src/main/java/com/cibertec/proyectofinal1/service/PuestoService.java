@@ -4,7 +4,9 @@ import com.cibertec.proyectofinal1.dto.request.PuestoRequest;
 import com.cibertec.proyectofinal1.dto.response.PuestoResponse;
 import com.cibertec.proyectofinal1.entity.PuestoEntity;
 import com.cibertec.proyectofinal1.entity.SocioEntity;
+import com.cibertec.proyectofinal1.enums.EstadoCargo;
 import com.cibertec.proyectofinal1.enums.TipoDueno;
+import com.cibertec.proyectofinal1.repository.ICargoRepository;
 import com.cibertec.proyectofinal1.repository.IPuestoRepository;
 import com.cibertec.proyectofinal1.repository.ISocioRepository;
 import lombok.RequiredArgsConstructor;
@@ -12,7 +14,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -23,7 +24,8 @@ public class PuestoService implements IPuestoService {
 
     private final IPuestoRepository iPuestoRepository;
     private final ISocioRepository iSocioRepository;
-    private final ObjectMapper objectMapper;
+    private final ICargoRepository iCargoRepository;
+
 
     @Override
     @Transactional(readOnly = true)
@@ -96,6 +98,14 @@ public class PuestoService implements IPuestoService {
         iPuestoRepository.save(desactivado);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<PuestoResponse> buscar(String texto) {
+        return iPuestoRepository.buscarPorTexto(texto).stream()
+                .map(this::aResponse)
+                .toList();
+    }
+
     private PuestoEntity obtener(Integer id) {
         return iPuestoRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -118,12 +128,19 @@ public class PuestoService implements IPuestoService {
 
     // ObjectMapper para los campos simples + los dos de la relacion a mano
     private PuestoResponse aResponse(PuestoEntity puesto) {
-        PuestoResponse response = objectMapper.convertValue(puesto, PuestoResponse.class);
         SocioEntity socio = puesto.getSocio();
-        if (socio != null) {
-            response.setSocioId(socio.getId());
-            response.setSocioNombre(socio.getNombres());
-        }
-        return response;
+        return PuestoResponse.builder()
+                .id(puesto.getId())
+                .codigo(puesto.getCodigo())
+                .seccion(puesto.getSeccion())
+                .tipoDueno(puesto.getTipoDueno())
+                .socioId(socio != null ? socio.getId() : null)
+                .socioNombre(socio != null ? socio.getNombres() : null)
+                .activo(puesto.getActivo())
+                .createdAt(puesto.getCreatedAt())
+                .updatedAt(puesto.getUpdatedAt())
+                .deudaPendiente(iCargoRepository.sumMontoByPuestoIdAndEstado(
+                        puesto.getId(), EstadoCargo.PENDIENTE))
+                .build();
     }
 }
