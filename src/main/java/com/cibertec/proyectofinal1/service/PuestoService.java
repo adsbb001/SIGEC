@@ -10,6 +10,8 @@ import com.cibertec.proyectofinal1.repository.ICargoRepository;
 import com.cibertec.proyectofinal1.repository.IPuestoRepository;
 import com.cibertec.proyectofinal1.repository.ISocioRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -98,14 +100,6 @@ public class PuestoService implements IPuestoService {
         iPuestoRepository.save(desactivado);
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<PuestoResponse> buscar(String texto) {
-        return iPuestoRepository.buscarPorTexto(texto).stream()
-                .map(this::aResponse)
-                .toList();
-    }
-
     private PuestoEntity obtener(Integer id) {
         return iPuestoRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -124,6 +118,20 @@ public class PuestoService implements IPuestoService {
         return iSocioRepository.findById(request.getSocioId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Socio no encontrado: " + request.getSocioId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<PuestoResponse> listarPaginado(String busqueda, Pageable pageable) {
+        Page<PuestoEntity> pagina;
+
+        if (busqueda != null && !busqueda.isBlank()) {
+            pagina = iPuestoRepository.buscarPorTexto(busqueda, pageable);
+        } else {
+            pagina = iPuestoRepository.findAll(pageable);
+        }
+
+        return pagina.map(this::aResponse);
     }
 
     // ObjectMapper para los campos simples + los dos de la relacion a mano
