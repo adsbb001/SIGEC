@@ -77,6 +77,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+
+                        // ANULAR: solo ADMIN (antes que las escrituras generales)
+                        .requestMatchers(HttpMethod.POST, "/api/pagos/*/anular").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH,
+                                "/api/cargos/*/anular", "/api/lotes-emision/*/anular").hasRole("ADMIN")
+
+                        // GESTIÓN DE USUARIOS: solo ADMIN
+                        .requestMatchers("/api/usuarios/**").hasRole("ADMIN")
+
+                        // LECTURA: ambos roles
                         .requestMatchers(HttpMethod.GET,
                                 "/api/socios", "/api/socios/**",
                                 "/api/puestos", "/api/puestos/**",
@@ -85,7 +95,18 @@ public class SecurityConfig {
                                 "/api/lotes-emision", "/api/lotes-emision/**",
                                 "/api/pagos", "/api/pagos/**",
                                 "/api/reportes", "/api/reportes/**").hasAnyRole("ADMIN", "TESORERO")
-                        .requestMatchers(HttpMethod.POST, "/api/pagos").hasAnyRole("ADMIN", "TESORERO")
+
+                        // ESCRITURAS OPERATIVAS: ambos roles
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/socios", "/api/puestos", "/api/conceptos-cobro",
+                                "/api/cargos", "/api/lotes-emision", "/api/lotes-emision/previsualizar",
+                                "/api/pagos").hasAnyRole("ADMIN", "TESORERO")
+                        .requestMatchers(HttpMethod.PUT,
+                                "/api/socios/**", "/api/puestos/**", "/api/conceptos-cobro/**").hasAnyRole("ADMIN", "TESORERO")
+                        .requestMatchers(HttpMethod.DELETE,
+                                "/api/socios/**", "/api/puestos/**", "/api/conceptos-cobro/**").hasAnyRole("ADMIN", "TESORERO")
+
+                        // Cualquier otra cosa bajo /api: solo ADMIN (red de seguridad)
                         .requestMatchers("/api/**").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
