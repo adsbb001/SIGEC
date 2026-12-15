@@ -10,6 +10,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 
 import java.util.List;
 
@@ -46,4 +50,17 @@ public class CargoController {
                                                 @Valid @RequestBody AnulacionRequest request) {
         return ResponseEntity.ok(iCargoService.anular(id, request));
     }
+
+    @GetMapping("/paginado")
+    public ResponseEntity<Page<CargoResponse>> listarPaginado(
+            @RequestParam(required = false) EstadoCargo estado,
+            @RequestParam(required = false) String periodo,
+            @RequestParam(required = false) Integer puestoId,
+            @RequestParam(required = false) Integer socioId,
+            @RequestParam(required = false) Integer conceptoId,
+            @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ResponseEntity.ok(iCargoService.listarPaginado(
+                estado, periodo, puestoId, socioId, conceptoId, pageable));
+    }
+
 }

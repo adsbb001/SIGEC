@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -116,4 +118,11 @@ public class ConceptoCobroService implements IConceptoCobroService {
     private ConceptoCobroResponse aResponse(ConceptoCobroEntity concepto) {
         return objectMapper.convertValue(concepto, ConceptoCobroResponse.class);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ConceptoCobroResponse> listarPaginado(Pageable pageable) {
+        return iConceptoCobroRepository.findAll(pageable).map(this::aResponse);
+    }
+
 }
