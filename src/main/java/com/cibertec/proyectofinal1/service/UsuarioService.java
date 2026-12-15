@@ -3,16 +3,16 @@ package com.cibertec.proyectofinal1.service;
 import com.cibertec.proyectofinal1.dto.request.UsuarioRequest;
 import com.cibertec.proyectofinal1.dto.response.UsuarioResponse;
 import com.cibertec.proyectofinal1.entity.UsuarioEntity;
+import com.cibertec.proyectofinal1.enums.Rol;
 import com.cibertec.proyectofinal1.repository.IUsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.context.SecurityContextHolder;
-import com.cibertec.proyectofinal1.enums.Rol;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -22,7 +22,6 @@ public class UsuarioService implements IUsuarioService {
 
     private final IUsuarioRepository iUsuarioRepository;
     private final PasswordEncoder passwordEncoder;
-
 
     @Override
     @Transactional(readOnly = true)
@@ -62,23 +61,41 @@ public class UsuarioService implements IUsuarioService {
     @Override
     @Transactional
     public UsuarioResponse actualizar(Integer id, UsuarioRequest request) {
-        UsuarioEntity usuario = buscarEntidad(id);
+        UsuarioEntity actual = buscarEntidad(id);
 
         if (iUsuarioRepository.existsByUsernameAndIdNot(request.getUsername(), id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe otro usuario con ese username");
         }
 
-        usuario.setUsername(request.getUsername());
-        usuario.setNombreCompleto(request.getNombreCompleto());
-        usuario.setRol(request.getRol());
+        // Regla: el sistema no puede quedarse sin un ADMIN activo.
+        // Se evalúa con el estado ACTUAL, antes de aplicar los cambios.
+        boolean eraAdminActivo = actual.getRol() == Rol.ADMIN && actual.getActivo();
+        boolean leQuitaElRolAdmin = request.getRol() != Rol.ADMIN;
 
-        // Contraseña opcional: si viene vacía, se conserva la actual
-        if (request.getPassword() != null && !request.getPassword().isBlank()) {
-            validarPassword(request.getPassword());
-            usuario.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        if (eraAdminActivo && leQuitaElRolAdmin
+                && iUsuarioRepository.countByRolAndActivoTrue(Rol.ADMIN) <= 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Debe existir al menos un administrador activo");
         }
 
-        return aResponse(iUsuarioRepository.save(usuario));
+        // Contraseña opcional: vacía = conservar la actual
+        String passwordHash = actual.getPasswordHash();
+        if (request.getPassword() != null && !request.getPassword().isBlank()) {
+            validarPassword(request.getPassword());
+            passwordHash = passwordEncoder.encode(request.getPassword());
+        }
+
+        UsuarioEntity actualizado = UsuarioEntity.builder()
+                .id(actual.getId())                    // mismo id → UPDATE, no INSERT
+                .username(request.getUsername())
+                .passwordHash(passwordHash)
+                .nombreCompleto(request.getNombreCompleto())
+                .rol(request.getRol())
+                .activo(actual.getActivo())
+                .createdAt(actual.getCreatedAt())
+                .build();
+
+        return aResponse(iUsuarioRepository.save(actualizado));
     }
 
     @Override
@@ -92,22 +109,22 @@ public class UsuarioService implements IUsuarioService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "No puedes desactivar tu propio usuario");
         }
 
-        // 2) Debe quedar al menos un administrador activo
+        // 2) Red de seguridad: debe quedar al menos un ADMIN activo.
+        //    Solo aplica si el objetivo es un ADMIN que hoy está activo.
         if (usuario.getRol() == Rol.ADMIN
+                && usuario.getActivo()
                 && iUsuarioRepository.countByRolAndActivoTrue(Rol.ADMIN) <= 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Debe existir al menos un administrador activo");
         }
 
-        usuario.setActivo(false);
-        iUsuarioRepository.save(usuario);
+        iUsuarioRepository.save(conActivo(usuario, false));
     }
 
     @Override
     @Transactional
     public UsuarioResponse activar(Integer id) {
         UsuarioEntity usuario = buscarEntidad(id);
-        usuario.setActivo(true);
-        return aResponse(iUsuarioRepository.save(usuario));
+        return aResponse(iUsuarioRepository.save(conActivo(usuario, true)));
     }
 
     private void validarPassword(String password) {
@@ -119,6 +136,20 @@ public class UsuarioService implements IUsuarioService {
     private UsuarioEntity buscarEntidad(Integer id) {
         return iUsuarioRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado: " + id));
+    }
+
+    // Copia el usuario cambiando solo 'activo'. Con builder hay que arrastrar
+    // los campos que se conservan; este helper evita repetir esa copia.
+    private UsuarioEntity conActivo(UsuarioEntity u, boolean activo) {
+        return UsuarioEntity.builder()
+                .id(u.getId())
+                .username(u.getUsername())
+                .passwordHash(u.getPasswordHash())
+                .nombreCompleto(u.getNombreCompleto())
+                .rol(u.getRol())
+                .activo(activo)
+                .createdAt(u.getCreatedAt())
+                .build();
     }
 
     private UsuarioResponse aResponse(UsuarioEntity usuario) {
