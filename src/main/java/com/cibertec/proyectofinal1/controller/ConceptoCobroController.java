@@ -8,6 +8,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 
 import java.util.List;
 
@@ -55,4 +59,11 @@ public class ConceptoCobroController {
         iConceptoCobroService.eliminar(id);
         return ResponseEntity.noContent().build();
     }
+
+    @GetMapping("/paginado")
+    public ResponseEntity<Page<ConceptoCobroResponse>> listarPaginado(
+            @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ResponseEntity.ok(iConceptoCobroService.listarPaginado(pageable));
+    }
+
 }

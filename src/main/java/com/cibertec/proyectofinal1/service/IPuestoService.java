@@ -2,7 +2,8 @@ package com.cibertec.proyectofinal1.service;
 
 import com.cibertec.proyectofinal1.dto.request.PuestoRequest;
 import com.cibertec.proyectofinal1.dto.response.PuestoResponse;
-
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 public interface IPuestoService {
@@ -12,5 +13,5 @@ public interface IPuestoService {
     PuestoResponse crear(PuestoRequest request);
     PuestoResponse actualizar(Integer id, PuestoRequest request);
     void eliminar(Integer id);
-    List<PuestoResponse> buscar(String texto);
+    Page<PuestoResponse> listarPaginado(String busqueda, Pageable pageable);
 }

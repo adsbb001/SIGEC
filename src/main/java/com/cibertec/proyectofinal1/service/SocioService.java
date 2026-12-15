@@ -8,6 +8,8 @@ import com.cibertec.proyectofinal1.repository.ICargoRepository;
 import com.cibertec.proyectofinal1.repository.IPuestoRepository;
 import com.cibertec.proyectofinal1.repository.ISocioRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,16 +37,6 @@ public class SocioService implements ISocioService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public List<SocioResponse> buscar(String texto) {
-        return iSocioRepository
-                .findByNombresContainingIgnoreCaseOrDocumentoContainingIgnoreCase(texto, texto)
-                .stream()
-                .map(this::aResponse)
-                .toList();
-    }
-
-    @Override
     @Transactional
     public SocioResponse activar(Integer id) {
         SocioEntity socio = obtener(id);
@@ -56,6 +48,7 @@ public class SocioService implements ISocioService {
 
         return aResponse(iSocioRepository.save(activado));
     }
+
 
     @Override
     @Transactional(readOnly = true)
@@ -121,7 +114,21 @@ public class SocioService implements ISocioService {
                         "Socio no encontrado: " + id));
     }
 
-    // ObjectMapper para los campos simples + los calculados a mano
+    @Override
+    @Transactional(readOnly = true)
+    public Page<SocioResponse> listarPaginado(String busqueda, Pageable pageable) {
+        Page<SocioEntity> pagina;
+
+        if (busqueda != null && !busqueda.isBlank()) {
+            pagina = iSocioRepository.findByNombresContainingIgnoreCaseOrDocumentoContainingIgnoreCase(
+                    busqueda, busqueda, pageable);
+        } else {
+            pagina = iSocioRepository.findAll(pageable);
+        }
+
+        return pagina.map(this::aResponse);
+    }
+
     private SocioResponse aResponse(SocioEntity socio) {
         SocioResponse response = objectMapper.convertValue(socio, SocioResponse.class);
         response.setTotalPuestos(iPuestoRepository.countBySocioId(socio.getId()));
@@ -129,4 +136,6 @@ public class SocioService implements ISocioService {
                 iCargoRepository.sumMontoBySocioIdAndEstado(socio.getId(), EstadoCargo.PENDIENTE));
         return response;
     }
+
+
 }

@@ -19,6 +19,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -149,4 +151,13 @@ public class CargoService implements ICargoService {
                 .motivoAnulacion(cargo.getMotivoAnulacion())
                 .build();
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<CargoResponse> listarPaginado(EstadoCargo estado, String periodo, Integer puestoId,
+                                              Integer socioId, Integer conceptoId, Pageable pageable) {
+        return iCargoRepository.buscarPaginado(estado, periodo, puestoId, socioId, conceptoId, pageable)
+                .map(this::aResponse);
+    }
+
 }

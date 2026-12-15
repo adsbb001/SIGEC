@@ -8,6 +8,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 
@@ -19,11 +21,7 @@ public class PuestoController {
     private final PuestoService puestoService;
 
     @GetMapping
-    public ResponseEntity<List<PuestoResponse>> listar(
-            @RequestParam(required = false) String busqueda) {
-        if (busqueda != null && !busqueda.isBlank()) {
-            return ResponseEntity.ok(puestoService.buscar(busqueda));
-        }
+    public ResponseEntity<List<PuestoResponse>> listar() {
         return ResponseEntity.ok(puestoService.listarTodos());
     }
 
@@ -47,5 +45,12 @@ public class PuestoController {
     public ResponseEntity<Void> eliminar(@PathVariable Integer id) {
         puestoService.eliminar(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/paginado")
+    public ResponseEntity<Page<PuestoResponse>> listarPaginado(
+            @RequestParam(required = false) String busqueda,
+            Pageable pageable) {
+        return ResponseEntity.ok(puestoService.listarPaginado(busqueda, pageable));
     }
 }

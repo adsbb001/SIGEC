@@ -8,6 +8,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 
@@ -46,16 +48,19 @@ public class SocioController {
     }
 
     @GetMapping
-    public ResponseEntity<List<SocioResponse>> listar(
-            @RequestParam(required = false) String busqueda) {
-        if (busqueda != null && !busqueda.isBlank()) {
-            return ResponseEntity.ok(iSocioService.buscar(busqueda));
-        }
+    public ResponseEntity<List<SocioResponse>> listar() {
         return ResponseEntity.ok(iSocioService.listarTodos());
     }
 
     @PutMapping("/{id}/activar")
     public ResponseEntity<SocioResponse> activar(@PathVariable Integer id) {
         return ResponseEntity.ok(iSocioService.activar(id));
+    }
+
+    @GetMapping("/paginado")
+    public ResponseEntity<Page<SocioResponse>> listarPaginado(
+            @RequestParam(required = false) String busqueda,
+            Pageable pageable) {
+        return ResponseEntity.ok(iSocioService.listarPaginado(busqueda, pageable));
     }
 }

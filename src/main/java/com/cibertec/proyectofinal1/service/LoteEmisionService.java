@@ -210,7 +210,7 @@ public class LoteEmisionService implements ILoteEmisionService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Socio no encontrado: " + request.getSocioId()));
     }
-    
+
     private PlanEmision planificar(EmisionMasivaRequest request, String seccion, SocioEntity socio) {
         List<PuestoEntity> objetivo = switch (request.getAlcance()) {
             case TODOS -> iPuestoRepository.findByActivoTrue();

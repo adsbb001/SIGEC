@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -77,4 +79,35 @@ public interface ICargoRepository extends JpaRepository<CargoEntity,Integer> {
             "WHERE c.puesto.id = :puestoId AND c.estado = :estado")
     BigDecimal sumMontoByPuestoIdAndEstado(@Param("puestoId") Integer puestoId,
                                            @Param("estado") EstadoCargo estado);
+
+
+    @Query(value = """
+            select c
+            from CargoEntity c
+            join fetch c.puesto
+            join fetch c.concepto
+            left join fetch c.socio
+            where (:estado is null or c.estado = :estado)
+              and (:periodo is null or c.periodo = :periodo)
+              and (:puestoId is null or c.puesto.id = :puestoId)
+              and (:socioId is null or c.socio.id = :socioId)
+              and (:conceptoId is null or c.concepto.id = :conceptoId)
+            """,
+            countQuery = """
+            select count(c)
+            from CargoEntity c
+            where (:estado is null or c.estado = :estado)
+              and (:periodo is null or c.periodo = :periodo)
+              and (:puestoId is null or c.puesto.id = :puestoId)
+              and (:socioId is null or c.socio.id = :socioId)
+              and (:conceptoId is null or c.concepto.id = :conceptoId)
+            """)
+    Page<CargoEntity> buscarPaginado(@Param("estado") EstadoCargo estado,
+                                     @Param("periodo") String periodo,
+                                     @Param("puestoId") Integer puestoId,
+                                     @Param("socioId") Integer socioId,
+                                     @Param("conceptoId") Integer conceptoId,
+                                     Pageable pageable);
+
+
 }
