@@ -12,4 +12,5 @@ public interface IPuestoService {
     PuestoResponse crear(PuestoRequest request);
     PuestoResponse actualizar(Integer id, PuestoRequest request);
     void eliminar(Integer id);
+    List<PuestoResponse> buscar(String texto);
 }
