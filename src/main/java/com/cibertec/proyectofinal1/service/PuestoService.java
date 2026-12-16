@@ -106,7 +106,7 @@ public class PuestoService implements IPuestoService {
                         HttpStatus.NOT_FOUND, "Puesto no encontrado: " + id));
     }
 
-    // Regla del enunciado: todo puesto tiene dueno, socio o asociacion
+
     private SocioEntity resolverSocio(PuestoRequest request) {
         if (request.getTipoDueno() == TipoDueno.ASOCIACION) {
             return null;

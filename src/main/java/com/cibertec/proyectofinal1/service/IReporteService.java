@@ -9,14 +9,11 @@ import java.util.List;
 
 public interface IReporteService {
 
-    /** Cargos, recibos y totales de un socio. */
     EstadoCuentaResponse estadoCuenta(Integer socioId);
 
-    /** Lista de recibos con busqueda (numero, socio o documento) y filtros. */
     List<ReciboResumenResponse> listarRecibos(LocalDate desde, LocalDate hasta, MetodoPago metodo,
                                               EstadoPago estado, String busqueda);
 
-    /** Documento de un recibo interno. */
     ReciboResponse obtenerRecibo(Integer pagoId);
 
     RecaudacionResponse recaudacionPorPeriodo(LocalDate desde, LocalDate hasta);

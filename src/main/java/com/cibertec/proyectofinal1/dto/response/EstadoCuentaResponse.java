@@ -9,10 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * Estado de cuenta de un socio: sus cargos, sus recibos y los totales.
- * Generado = pendiente + pagado (los cargos anulados no cuentan como deuda ni como cobro).
- */
+
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class EstadoCuentaResponse {
 

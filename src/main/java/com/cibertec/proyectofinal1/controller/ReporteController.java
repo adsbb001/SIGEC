@@ -29,14 +29,12 @@ public class ReporteController {
     private final IReportePdfService iReportePdfService;
 
 
-    // Consulta individual por socio
     @GetMapping("/estado-cuenta/{socioId}")
     public ResponseEntity<EstadoCuentaResponse> estadoCuenta(@PathVariable Integer socioId) {
         return ResponseEntity.ok(iReporteService.estadoCuenta(socioId));
     }
 
 
-    // Recibo individual
     @GetMapping("/recibos")
     public ResponseEntity<List<ReciboResumenResponse>> recibos(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
@@ -64,7 +62,6 @@ public class ReporteController {
     }
 
 
-    // Resumenes (datos agregados)
     @GetMapping("/recaudacion/periodo")
     public ResponseEntity<RecaudacionResponse> recaudacionPorPeriodo(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,

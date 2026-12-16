@@ -78,7 +78,6 @@ class ReporteServiceTest {
     }
 
 
-    // ---- Estado de cuenta
 
     @Test
     void estadoCuenta_calculaGeneradoPagadoYPendiente() {
@@ -106,7 +105,6 @@ class ReporteServiceTest {
     }
 
 
-    // ---- Recibos
 
     @Test
     void listarRecibos_buscaPorSocioYFiltraPorEstado() {
@@ -156,7 +154,6 @@ class ReporteServiceTest {
     }
 
 
-    // ---- Recaudacion
 
     @Test
     void recaudacionPorMetodo_ignoraAnuladosYMuestraTodosLosMetodos() {
@@ -214,7 +211,6 @@ class ReporteServiceTest {
     }
 
 
-    // ---- Morosidad
 
     @Test
     void morosidad_separaVencidoDeVigenteYClasificaPorAntiguedad() {

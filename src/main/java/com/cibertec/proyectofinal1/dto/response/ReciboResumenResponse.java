@@ -7,7 +7,6 @@ import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** Fila de la lista de recibos: solo lo necesario para ubicar el recibo. */
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class ReciboResumenResponse {
     private Integer id;

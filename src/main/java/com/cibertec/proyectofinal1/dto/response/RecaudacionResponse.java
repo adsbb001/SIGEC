@@ -5,10 +5,7 @@ import lombok.*;
 import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * Resumen de recaudacion (solo recibos EMITIDOS). Sirve para las tres vistas:
- * por periodo, por metodo de pago y por concepto. Es informacion agregada, sin listado de recibos.
- */
+
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class RecaudacionResponse {
 
@@ -25,13 +22,10 @@ public class RecaudacionResponse {
 
     @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
     public static class Fila {
-        /** Periodo (AAAA-MM), codigo del metodo o nombre del concepto. */
         private String clave;
         private String etiqueta;
-        /** Recibos (periodo y metodo) o items cobrados (concepto). */
         private int cantidad;
         private BigDecimal monto;
-        /** Participacion sobre el total recaudado, de 0 a 100. */
         private BigDecimal porcentaje;
     }
 }

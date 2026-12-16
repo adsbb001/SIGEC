@@ -8,10 +8,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * Recibo de pago INTERNO de la asociacion. No es una boleta ni una factura SUNAT.
- * Solo trae lo esencial: numero, fecha, socio, lineas, total, metodo y estado.
- */
+
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class ReciboResponse {
 
@@ -26,7 +23,6 @@ public class ReciboResponse {
     private String anuladoEn;
     private String motivoAnulacion;
 
-    /** Vacio cuando todos los cargos son de puestos de la asociacion. */
     private List<SocioDatos> socios;
     private List<Linea> lineas;
 

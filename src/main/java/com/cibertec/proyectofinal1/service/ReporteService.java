@@ -28,10 +28,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Reportes de SIGEC. No repite lo que ya muestran Lotes, Caja y Cargos:
- * aqui solo hay consulta por socio, recibo individual y resumenes agregados.
- */
+
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -48,11 +45,9 @@ public class ReporteService implements IReporteService {
     private final IPagoService iPagoService;
 
 
-    // ---------------------------------------------------------------- Estado de cuenta
 
     @Override
     public EstadoCuentaResponse estadoCuenta(Integer socioId) {
-        // Si el socio no existe, buscarPorId responde 404
         SocioResponse socio = iSocioService.buscarPorId(socioId);
 
         List<CargoResponse> origen = iCargoService.listar(null, null, null, socioId, null).stream()
@@ -70,7 +65,6 @@ public class ReporteService implements IReporteService {
                         .build())
                 .toList();
 
-        // Del recibo solo cuenta lo que corresponde a este socio (casi siempre es el total completo)
         List<EstadoCuentaResponse.ReciboFila> recibos = iPagoService.listarPorSocio(socioId).stream()
                 .map(p -> EstadoCuentaResponse.ReciboFila.builder()
                         .id(p.getId())
@@ -112,7 +106,6 @@ public class ReporteService implements IReporteService {
     }
 
 
-    // ---------------------------------------------------------------- Recibos
 
     @Override
     public List<ReciboResumenResponse> listarRecibos(LocalDate desde, LocalDate hasta, MetodoPago metodo,
@@ -142,7 +135,6 @@ public class ReporteService implements IReporteService {
 
     @Override
     public ReciboResponse obtenerRecibo(Integer pagoId) {
-        // Si el recibo no existe, buscarPorId responde 404
         PagoResponse pago = iPagoService.buscarPorId(pagoId);
 
         Map<Integer, ReciboResponse.SocioDatos> socios = new LinkedHashMap<>();
@@ -199,7 +191,6 @@ public class ReporteService implements IReporteService {
     }
 
 
-    // ---------------------------------------------------------------- Recaudacion
 
     @Override
     public RecaudacionResponse recaudacionPorPeriodo(LocalDate desde, LocalDate hasta) {
@@ -229,7 +220,6 @@ public class ReporteService implements IReporteService {
             filas.add(fila(metodo.name(), capitalizar(metodo), delMetodo.size(),
                     sumar(delMetodo, PagoResponse::getTotal), total));
         }
-        // El metodo que mas recauda va primero
         filas.sort(Comparator.comparing(RecaudacionResponse.Fila::getMonto).reversed());
 
         return armarRecaudacion(desde, hasta, emitidos, filas);
@@ -270,7 +260,6 @@ public class ReporteService implements IReporteService {
                 ? BigDecimal.ZERO
                 : total.divide(BigDecimal.valueOf(emitidos.size()), 2, RoundingMode.HALF_UP);
 
-        // Anulados del mismo rango, solo como dato de contexto
         int anulados = (int) iPagoService.listarTodos().stream()
                 .filter(p -> p.getEstado() == EstadoPago.ANULADO)
                 .filter(p -> desde == null || !p.getFecha().isBefore(desde))
@@ -305,13 +294,11 @@ public class ReporteService implements IReporteService {
     }
 
 
-    // ---------------------------------------------------------------- Morosidad
 
     @Override
     public MorosidadResponse morosidad() {
         YearMonth actual = YearMonth.now(ZONA_PERU);
 
-        // Solo cargos de puestos de socios, sin anulados
         List<CargoResponse> cargos = iCargoService.listar(null, null, null, null, null).stream()
                 .filter(c -> c.getSocioId() != null)
                 .filter(c -> c.getEstado() != EstadoCargo.ANULADO)
@@ -328,7 +315,6 @@ public class ReporteService implements IReporteService {
                 .filter(c -> !YearMonth.parse(c.getPeriodo()).isBefore(actual))
                 .toList(), CargoResponse::getMonto);
 
-        // Tasa = lo vencido sobre todo lo emitido en periodos vencidos (pendiente + pagado)
         BigDecimal emitidoVencido = sumar(cargos.stream()
                 .filter(c -> YearMonth.parse(c.getPeriodo()).isBefore(actual))
                 .toList(), CargoResponse::getMonto);
@@ -337,7 +323,6 @@ public class ReporteService implements IReporteService {
                 .filter(s -> Boolean.TRUE.equals(s.getActivo()))
                 .count();
 
-        // Antiguedad: 1, 2, 3 y 4 o mas meses de atraso
         Map<Integer, List<CargoResponse>> porAtraso = vencidos.stream()
                 .collect(Collectors.groupingBy(c ->
                         (int) Math.min(4, ChronoUnit.MONTHS.between(YearMonth.parse(c.getPeriodo()), actual))));
@@ -394,7 +379,6 @@ public class ReporteService implements IReporteService {
     }
 
 
-    // ---------------------------------------------------------------- Utilidades
 
     private void validarRango(LocalDate desde, LocalDate hasta) {
         if (desde != null && hasta != null && desde.isAfter(hasta)) {

@@ -29,7 +29,6 @@ public class ReportePdfService implements IReportePdfService {
     private static final Locale LOCALE_PERU = Locale.forLanguageTag("es-PE");
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    // La plantilla se compila una sola vez, en el primer uso
     private volatile JasperReport plantillaRecibo;
 
     @Override
