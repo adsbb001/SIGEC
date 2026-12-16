@@ -103,16 +103,16 @@ public class PagoService implements IPagoService {
 
         // 8. Un detalle por cargo + cargo a PAGADO (misma transaccion)
         for (CargoEntity cargo : cargos) {
+            CargoEntity pagado = iCargoRepository.save(
+                    cargo.toBuilder().estado(EstadoCargo.PAGADO).build());
+
             PagoDetalleEntity detalle = PagoDetalleEntity.builder()
                     .pago(guardado)
-                    .cargo(cargo)
-                    .monto(cargo.getMonto())
+                    .cargo(pagado)
+                    .monto(pagado.getMonto())
                     .vigente(true)
                     .build();
             iPagoDetalleRepository.save(detalle);
-
-            cargo.setEstado(EstadoCargo.PAGADO);
-            iCargoRepository.save(cargo);
         }
 
         return aResponse(guardado);
@@ -133,23 +133,24 @@ public class PagoService implements IPagoService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Usuario no encontrado: " + request.getUsuarioId()));
 
-        pago.setEstado(EstadoPago.ANULADO);
-        pago.setAnuladoAt(LocalDateTime.now());
-        pago.setAnuladoPor(usuario);
-        pago.setMotivoAnulacion(request.getMotivo());
+        // toBuilder copia TODO el pago y solo cambia estos campos
+        PagoEntity anulado = iPagoRepository.save(pago.toBuilder()
+                .estado(EstadoPago.ANULADO)
+                .anuladoAt(LocalDateTime.now())
+                .anuladoPor(usuario)
+                .motivoAnulacion(request.getMotivo())
+                .build());
 
         // Los items vuelven a PENDIENTE y el detalle deja de estar vigente
         List<PagoDetalleEntity> detalles = iPagoDetalleRepository.findByPagoId(id);
         for (PagoDetalleEntity detalle : detalles) {
-            detalle.setVigente(false);
-            iPagoDetalleRepository.save(detalle);
+            iPagoDetalleRepository.save(detalle.toBuilder().vigente(false).build());
 
             CargoEntity cargo = detalle.getCargo();
-            cargo.setEstado(EstadoCargo.PENDIENTE);
-            iCargoRepository.save(cargo);
+            iCargoRepository.save(cargo.toBuilder().estado(EstadoCargo.PENDIENTE).build());
         }
 
-        return aResponse(iPagoRepository.save(pago));
+        return aResponse(anulado);
     }
 
     @Override
@@ -157,7 +158,6 @@ public class PagoService implements IPagoService {
     public List<PagoResponse> listarPorFecha(LocalDate fecha) {
         return iPagoRepository.findByFecha(fecha).stream().map(this::aResponse).toList();
     }
-
 
     @Override
     @Transactional(readOnly = true)
