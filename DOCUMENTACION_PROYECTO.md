@@ -1,433 +1,234 @@
-# SIGEC - Documentacion completa del proyecto
+# SIGEC - Documentación del proyecto
 
-## 1. Descripcion
+## 1. Propósito y alcance
 
-SIGEC es un sistema para gestionar socios, puestos y cobranzas de una asociacion de comerciantes de mercado.
+SIGEC es una API REST para administrar socios y puestos de una asociación de
+comerciantes, definir conceptos de cobro, emitir cargos individuales o masivos,
+registrar pagos y consultar reportes de cobranza.
 
-Permite:
+El comportamiento funcional y las restricciones del dominio se detallan en
+[REGLAS_NEGOCIO.md](REGLAS_NEGOCIO.md).
 
-- Registrar y administrar socios.
-- Registrar puestos y asignarlos a socios o a la asociacion.
-- Definir conceptos de cobro.
-- Emitir cargos individuales o masivos por periodo.
-- Registrar pagos asociados a cargos.
-- Anular cargos, lotes de emision y pagos.
-- Consultar datos con filtros y paginacion.
+## 2. Tecnologías y requisitos
 
-## 2. Tecnologias
-
-| Componente | Tecnologia |
+| Componente | Tecnología |
 |---|---|
-| Backend | Java 21, Spring Boot 4.2.0 |
-| Acceso a datos | Spring Data JPA, Hibernate |
-| Base de datos | MySQL 8.0 |
+| Lenguaje | Java 21 |
+| Framework | Spring Boot 4.2.0 |
+| API | Spring MVC, JSON |
+| Persistencia | Spring Data JPA / Hibernate |
+| Base de datos | MySQL 8 |
 | Migraciones | Flyway |
-| Validacion | Jakarta Bean Validation |
-| Construccion | Apache Maven |
-| Utilidades | Lombok |
-| Contenedores | Docker Compose |
-| Pruebas | Spring Boot Test, JUnit 5 |
+| Seguridad | Spring Security, JWT, BCrypt |
+| Reportes PDF | JasperReports |
+| Construcción y pruebas | Maven Wrapper, JUnit 5 |
 | Puerto HTTP | 8080 |
 
-## 3. Requisitos
+Se requiere JDK 21 y Docker Desktop. No es necesario instalar Maven ni MySQL
+por separado.
 
-- JDK 21.
-- Docker Desktop.
-- Maven no es necesario si se usa el wrapper incluido.
-- En Windows, ejecutar los comandos con `mvnw.cmd`; en Linux o macOS, usar `./mvnw`.
+## 3. Instalación y ejecución
 
-## 4. Instalacion y ejecucion
-
-### 4.1 Levantar MySQL
-
-Desde la raiz del proyecto:
+Desde la raíz del repositorio:
 
 ```bash
- docker compose up -d
-```
-
-El servicio crea:
-
-- Contenedor: `sigec-mysql`.
-- Base de datos: `sigec`.
-- Usuario de aplicacion: `sigec`.
-- Puerto local: `3306`.
-- Volumen persistente: `sigec_data`.
-
-### 4.2 Ejecutar la aplicacion
-
-Windows:
-
-```bat
+docker compose up -d
 mvnw.cmd spring-boot:run
 ```
 
-Linux o macOS:
+En Linux o macOS, ejecutar `./mvnw spring-boot:run`. La aplicación estará en
+`http://localhost:8080`. MySQL se ejecuta en el contenedor `sigec-mysql`, con
+la base `sigec` expuesta en el puerto local 3306. Flyway aplica las migraciones
+al iniciar la aplicación; no se deben ejecutar manualmente.
+
+Para detener el contenedor, sin borrar los datos:
 
 ```bash
-./mvnw spring-boot:run
+docker compose down
 ```
 
-La API queda disponible en `http://localhost:8080`.
-
-### 4.3 Reiniciar la base de datos
+Para borrar también el volumen local y recrear la base desde cero:
 
 ```bash
 docker compose down -v
 docker compose up -d
 ```
 
-Este comando elimina el volumen y vuelve a ejecutar las migraciones desde cero.
+La segunda operación elimina permanentemente los datos de desarrollo guardados
+en ese volumen.
 
-## 5. Conexion a la base de datos
+## 4. Configuración
 
-Configuracion predeterminada:
+La configuración está en `src/main/resources/application.properties` y puede
+sobrescribirse con variables de entorno:
 
-| Campo | Valor |
-|---|---|
-| Host | `localhost` |
-| Puerto | `3306` |
-| Base | `sigec` |
-| Usuario | `sigec` |
-| Contraseña | `sigecpass` |
-| Usuario root | `root` |
-| Contraseña root | `rootpass` |
+| Variable | Valor predeterminado | Uso |
+|---|---|---|
+| `MYSQL_HOST` | `localhost` | Host de MySQL |
+| `MYSQL_PORT` | `3306` | Puerto de MySQL |
+| `MYSQL_DB` | `sigec` | Base de datos |
+| `MYSQL_USER` | `sigec` | Usuario de aplicación |
+| `MYSQL_PASSWORD` | definido para desarrollo en Compose | Contraseña de aplicación |
+| `JWT_SECRET` | clave local de desarrollo | Clave de firma JWT |
+| `JWT_EXPIRATION_MS` | `28800000` | Vigencia del token en milisegundos |
 
-Se pueden reemplazar con las variables `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DB`, `MYSQL_USER` y `MYSQL_PASSWORD`.
+Los valores predeterminados son para desarrollo local; configurar credenciales
+y una clave JWT apropiadas antes de desplegar en otro entorno.
 
-Hibernate usa `ddl-auto=validate`: no crea ni modifica tablas. Las migraciones Flyway son las responsables del esquema.
+Hibernate está configurado con `ddl-auto=validate`: valida el esquema, pero no
+lo crea ni modifica. Flyway es el mecanismo de evolución de la base de datos.
 
-## 6. Arquitectura
+## 5. Arquitectura y estructura
+
+El flujo habitual es:
 
 ```text
-Cliente / consumidor REST
-          |
-      Controller
-          |
-        Service
-          |
-      Repository
-          |
-       JPA / MySQL
+Cliente -> Controller -> Service -> Repository -> JPA / MySQL
 ```
 
-Las entidades representan las tablas y los DTO separan los datos recibidos y entregados por la API.
-
-### Estructura principal
+Los controladores reciben y devuelven DTO; las entidades JPA no son el contrato
+de la API.
 
 ```text
 src/main/java/com/cibertec/proyectofinal1/
-├── configuration/       Configuracion CORS y recursos web
-├── controller/          Controladores REST
-├── dto/request/         Datos recibidos por la API
-├── dto/response/        Datos devueltos por la API
-├── entity/              Entidades JPA
-├── enums/               Estados y tipos del dominio
-├── exception/           Errores y manejador global
-├── mapper/              Conversion de entidades a DTO y viceversa
-├── repository/          Interfaces JpaRepository
-├── security/            Espacio reservado para seguridad
-├── service/            Interfaces e implementaciones de negocio
-└── util/                Utilidades
+├── configuration/  configuración web y de seguridad
+├── controller/     controladores REST
+├── dto/            modelos de solicitud y respuesta
+├── entity/         entidades persistentes
+├── enums/          estados, roles y tipos del dominio
+├── exception/      errores de API y manejo global
+├── mapper/         conversión de datos
+├── repository/     repositorios Spring Data
+├── security/       autenticación y JWT
+└── service/        lógica de negocio
 
 src/main/resources/
 ├── application.properties
-└── db/migration/         Migraciones SQL Flyway
+├── db/migration/   scripts Flyway
+└── reportes/       plantillas JasperReports
 ```
 
-## 7. Modelo de datos
+## 6. Autenticación y autorización
 
-El esquema contiene 10 tablas de dominio y una tabla de control de Flyway.
+`POST /api/auth/login` valida las credenciales de un usuario activo y devuelve
+un token JWT. Las contraseñas se almacenan con BCrypt. Las solicitudes
+protegidas deben enviar el token en el encabezado `Authorization: Bearer
+<token>`. La API es stateless y no usa sesión HTTP.
 
-### Usuario
+Los roles son `ADMIN` y `TESORERO`. Ambos pueden leer los recursos operativos y
+realizar las operaciones habituales de socios, puestos, conceptos, cargos,
+lotes y pagos. Las anulaciones y la administración de usuarios están reservadas
+a `ADMIN`; también la activación de conceptos de cobro. La matriz de permisos
+detallada está en
+[REGLAS_NEGOCIO.md](REGLAS_NEGOCIO.md).
 
-Representa a una persona que opera el sistema.
+La configuración CORS acepta el origen local `http://localhost:4200` para rutas
+`/api/**`.
 
-- Roles permitidos: `ADMIN`, `TESORERO`.
-- `username` es unico.
-- Contiene contraseña cifrada mediante `password_hash`.
+## 7. API REST
 
-### Socio
+Todas las rutas de recursos están bajo `/api`; las respuestas y solicitudes
+usan JSON, salvo la descarga PDF de recibos.
 
-Representa al propietario registrado.
+### Autenticación y usuarios
 
-- Documento unico.
-- Incluye nombres, telefono y estado activo.
-- Puede tener puestos asociados.
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/auth/login` | Iniciar sesión y obtener JWT |
+| `GET` | `/api/usuarios` | Listar usuarios (ADMIN) |
+| `GET` | `/api/usuarios/{id}` | Consultar usuario (ADMIN) |
+| `POST` | `/api/usuarios` | Crear usuario (ADMIN) |
+| `PUT` | `/api/usuarios/{id}` | Actualizar usuario (ADMIN) |
+| `DELETE` | `/api/usuarios/{id}` | Desactivar usuario (ADMIN) |
+| `PUT` | `/api/usuarios/{id}/activar` | Reactivar usuario (ADMIN) |
 
-### Puesto
+### Maestros
 
-Representa un espacio o local dentro del mercado.
-
-- Codigo unico.
-- Tiene seccion y tipo de dueño.
-- Tipo `SOCIO`: debe tener un socio asociado.
-- Tipo `ASOCIACION`: no tiene socio asociado.
-
-### Concepto de cobro
-
-Representa una deuda configurable, por ejemplo arbitrios o cuotas.
-
-- Nombre unico.
-- Puede tener monto sugerido.
-- Puede activarse o desactivarse.
-
-### Lote de emision
-
-Agrupa una emision masiva de cargos.
-
-- Define concepto, periodo y monto.
-- Alcance disponible: `TODOS`, `SECCION`, `SOCIO`.
-- Estados: `ACTIVO`, `ANULADO`.
-- Guarda cantidad de cargos creados y omitidos.
-
-### Cargo
-
-Representa una deuda individual.
-
-- Se vincula con puesto, concepto y periodo.
-- Estados: `PENDIENTE`, `PAGADO`, `ANULADO`.
-- No puede existir mas de un cargo vivo para la misma combinacion puesto, concepto y periodo.
-- Puede ser generado por un lote de emision.
-
-### Pago
-
-Representa un recibo de cobro.
-
-- Metodos: `EFECTIVO`, `YAPE`, `PLIN`, `TRANSFERENCIA`.
-- Estados: `EMITIDO`, `ANULADO`.
-- El numero de recibo se genera a partir de la secuencia `RECIBO`.
-
-### Pago detalle
-
-Relaciona un pago con uno o varios cargos.
-
-- Cada detalle contiene el cargo y el monto aplicado.
-- Un cargo solo puede tener un detalle vigente.
-
-### Auditoria
-
-Guarda acciones realizadas sobre entidades del sistema.
-
-### Secuencia
-
-Mantiene contadores utilizados para generar numeros consecutivos.
-
-## 8. Migraciones
-
-| Archivo | Contenido |
+| Recurso | Rutas principales |
 |---|---|
-| `V1__esquema_inicial.sql` | Crea las tablas principales y sus restricciones |
-| `V2__indices.sql` | Agrega indices para consultas y filtros |
-| `V3__datos_semilla.sql` | Inserta conceptos de cobro iniciales |
-| `V4__datos_demo.sql` | Inserta datos demostrativos |
+| Socios | `GET/POST /api/socios`, `GET/PUT/DELETE /api/socios/{id}`, `PUT /api/socios/{id}/activar`, `GET /api/socios/paginado` |
+| Puestos | `GET/POST /api/puestos`, `GET/PUT/DELETE /api/puestos/{id}`, `GET /api/puestos/paginado` |
+| Conceptos de cobro | `GET/POST /api/conceptos-cobro`, `GET/PUT/DELETE /api/conceptos-cobro/{id}`, `GET /api/conceptos-cobro/activos`, `PATCH /api/conceptos-cobro/{id}/activar`, `GET /api/conceptos-cobro/paginado` |
 
-Las migraciones no deben modificarse despues de haber sido aplicadas. Los cambios posteriores deben agregarse como una nueva migracion `Vn__descripcion.sql`.
+`DELETE` de socios, puestos y conceptos realiza una desactivación lógica.
+Las operaciones de lectura y mantenimiento ordinario requieren autenticación;
+consulte la matriz de permisos antes indicada para las excepciones de rol.
 
-## 9. API REST
+### Cargos y emisión masiva
 
-Todas las respuestas y solicitudes usan JSON.
-
-### Socios
-
-| Metodo | Ruta | Descripcion |
+| Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/api/socios` | Listar todos los socios |
-| `GET` | `/api/socios/{id}` | Buscar un socio |
-| `GET` | `/api/socios/paginado?busqueda=&page=&size=&sort=` | Listar con paginacion |
-| `POST` | `/api/socios` | Crear socio |
-| `PUT` | `/api/socios/{id}` | Actualizar socio |
-| `PUT` | `/api/socios/{id}/activar` | Reactivar socio |
-| `DELETE` | `/api/socios/{id}` | Desactivar socio |
-
-### Puestos
-
-| Metodo | Ruta | Descripcion |
-|---|---|---|
-| `GET` | `/api/puestos` | Listar todos los puestos |
-| `GET` | `/api/puestos/{id}` | Buscar un puesto |
-| `GET` | `/api/puestos/paginado?busqueda=&page=&size=&sort=` | Listar con paginacion |
-| `POST` | `/api/puestos` | Crear puesto |
-| `PUT` | `/api/puestos/{id}` | Actualizar puesto |
-| `DELETE` | `/api/puestos/{id}` | Desactivar puesto |
-
-### Conceptos de cobro
-
-| Metodo | Ruta | Descripcion |
-|---|---|---|
-| `GET` | `/api/conceptos-cobro` | Listar todos |
-| `GET` | `/api/conceptos-cobro/activos` | Listar solo activos |
-| `GET` | `/api/conceptos-cobro/{id}` | Buscar por identificador |
-| `POST` | `/api/conceptos-cobro` | Crear concepto |
-| `PUT` | `/api/conceptos-cobro/{id}` | Actualizar concepto |
-| `PATCH` | `/api/conceptos-cobro/{id}/activar` | Activar concepto |
-| `DELETE` | `/api/conceptos-cobro/{id}` | Desactivar concepto |
-
-### Cargos
-
-| Metodo | Ruta | Descripcion |
-|---|---|---|
-| `GET` | `/api/cargos` | Listar cargos con filtros opcionales |
-| `GET` | `/api/cargos/{id}` | Buscar cargo |
+| `GET` | `/api/cargos` | Listar cargos; filtros opcionales: `estado`, `periodo`, `puestoId`, `socioId`, `conceptoId` |
+| `GET` | `/api/cargos/paginado` | Listar cargos paginados con los mismos filtros |
+| `GET` | `/api/cargos/{id}` | Consultar cargo |
 | `POST` | `/api/cargos` | Crear cargo individual |
-| `PATCH` | `/api/cargos/{id}/anular` | Anular cargo |
-
-Filtros disponibles en `GET /api/cargos`:
-
-- `estado`
-- `periodo`, con formato `YYYY-MM`
-- `puestoId`
-- `socioId`
-- `conceptoId`
-
-Estados validos:
-
-- `PENDIENTE`
-- `PAGADO`
-- `ANULADO`
-
-### Lotes de emision
-
-| Metodo | Ruta | Descripcion |
-|---|---|---|
+| `PATCH` | `/api/cargos/{id}/anular` | Anular cargo (ADMIN) |
 | `GET` | `/api/lotes-emision` | Listar lotes |
-| `GET` | `/api/lotes-emision/{id}` | Buscar lote |
-| `POST` | `/api/lotes-emision/previsualizar` | Previsualizar una emision masiva |
-| `POST` | `/api/lotes-emision` | Emitir cargos masivamente |
-| `PATCH` | `/api/lotes-emision/{id}/anular` | Anular lote |
+| `GET` | `/api/lotes-emision/{id}` | Consultar lote |
+| `POST` | `/api/lotes-emision/previsualizar` | Calcular el resultado de una emisión sin crear cargos |
+| `POST` | `/api/lotes-emision` | Emitir cargos para el alcance solicitado |
+| `PATCH` | `/api/lotes-emision/{id}/anular` | Anular lote (ADMIN) |
 
-### Pagos
+El periodo de cargo tiene formato `AAAA-MM`. Los alcances de emisión son
+`TODOS`, `SECCION` y `SOCIO`.
 
-| Metodo | Ruta | Descripcion |
+### Pagos y reportes
+
+| Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/api/pagos` | Listar pagos |
-| `GET` | `/api/pagos?fecha=YYYY-MM-DD` | Filtrar pagos por fecha |
-| `GET` | `/api/pagos/{id}` | Buscar pago |
-| `POST` | `/api/pagos` | Registrar pago |
-| `POST` | `/api/pagos/{id}/anular` | Anular pago |
+| `GET` | `/api/pagos` | Listar pagos; acepta `fecha=AAAA-MM-DD` |
+| `GET` | `/api/pagos/{id}` | Consultar pago |
+| `POST` | `/api/pagos` | Registrar recibo |
+| `POST` | `/api/pagos/{id}/anular` | Anular recibo (ADMIN) |
+| `GET` | `/api/reportes/estado-cuenta/{socioId}` | Estado de cuenta del socio |
+| `GET` | `/api/reportes/recibos` | Buscar recibos por rango de fechas, método, estado o texto |
+| `GET` | `/api/reportes/recibos/{id}` | Obtener detalle del recibo |
+| `GET` | `/api/reportes/recibos/{id}/pdf` | Obtener recibo en PDF |
+| `GET` | `/api/reportes/recaudacion/periodo` | Resumen de recaudación por mes |
+| `GET` | `/api/reportes/recaudacion/metodo` | Resumen de recaudación por método de pago |
+| `GET` | `/api/reportes/recaudacion/concepto` | Resumen de recaudación por concepto |
+| `GET` | `/api/reportes/morosidad` | Resumen de deuda vencida y vigente |
 
-## 10. Ejemplos de solicitudes
+Los reportes de recaudación aceptan `desde` y `hasta` en formato ISO
+`AAAA-MM-DD`; el rango es inclusivo y `desde` no puede ser posterior a `hasta`.
+Los reportes de recibos también aceptan `metodo`, `estado` y `busqueda`.
 
-### Crear socio
+## 8. Persistencia y migraciones
 
-```http
-POST /api/socios
-Content-Type: application/json
-```
+El esquema contiene diez tablas de dominio: `usuario`, `socio`, `puesto`,
+`concepto_cobro`, `lote_emision`, `cargo`, `pago`, `pago_detalle`, `auditoria`
+y `secuencia`, además de `flyway_schema_history`.
 
-```json
-{
-  "documento": "45872134",
-  "nombres": "Maria Quispe",
-  "telefono": "987654321"
-}
-```
+| Migración | Contenido |
+|---|---|
+| `V1__esquema_inicial.sql` | Tablas, claves, restricciones y secuencia inicial |
+| `V2__indices.sql` | Índices para consultas de cargos, pagos y reportes |
+| `V3__datos_semilla.sql` | Conceptos de cobro iniciales |
+| `V4__datos_demo.sql` | Datos demostrativos de socios, puestos, cargos y usuarios |
+| `V5__password_bcrypt.sql` | Actualización de contraseñas de desarrollo a hashes BCrypt |
 
-### Crear concepto de cobro
+Una migración ya aplicada no se edita: cualquier cambio del esquema se agrega
+en un nuevo archivo `Vn__descripcion.sql`, junto con la actualización de las
+entidades afectadas.
 
-```http
-POST /api/conceptos-cobro
-Content-Type: application/json
-```
+## 9. Validación y pruebas
 
-```json
-{
-  "nombre": "Arbitrio mensual",
-  "descripcion": "Uso de puesto comercial",
-  "montoSugerido": 80.00
-}
-```
-
-### Previsualizar emision masiva
-
-```http
-POST /api/lotes-emision/previsualizar
-Content-Type: application/json
-```
-
-El cuerpo utiliza `EmisionMasivaRequest`; los alcances disponibles son `TODOS`, `SECCION` y `SOCIO`.
-
-### Registrar pago
-
-```http
-POST /api/pagos
-Content-Type: application/json
-```
-
-El cuerpo utiliza `PagoRequest`, que relaciona los cargos pagados mediante detalles.
-
-## 11. Manejo de errores
-
-El proyecto incluye un manejador global en `GlobalExceptionHandler` y una estructura `ApiError` para devolver errores consistentes.
-
-Las respuestas pueden contener errores de:
-
-- Validacion de Bean Validation.
-- Recursos inexistentes.
-- Restricciones de base de datos.
-- Reglas de negocio.
-
-## 12. Pruebas
-
-Existe una prueba de carga de contexto:
-
-```text
-src/test/java/com/cibertec/proyectofinal1/
-└── Proyectofinal1ApplicationTests.java
-```
-
-Ejecutar todas las pruebas:
+Los DTO usan Jakarta Bean Validation y los servicios verifican reglas que
+requieren consultar el estado de la base. Los errores se devuelven mediante el
+manejo de excepciones de la API. La aplicación puede probarse con:
 
 ```bash
 mvnw.cmd test
 ```
 
-## 13. Configuracion CORS
-
-El proyecto incluye clases de configuracion CORS y recursos web. La configuracion exacta debe revisarse en:
-
-- `src/main/java/com/cibertec/proyectofinal1/configuration/CorsConfig.java`
-- `src/main/java/com/cibertec/proyectofinal1/configuration/WebConfig.java`
-
-## 14. Seguridad
-
-La carpeta `security/` existe y contiene un `.gitkeep`. La autenticacion y autorizacion no estan implementadas como seguridad activa en el proyecto actual.
-
-Las entidades y usuarios mantienen un modelo preparado para seguridad, pero las rutas REST no incluyen una configuracion de Spring Security verificada en el codigo.
-
-## 15. Frontend
-
-La carpeta `frontend/` existe, pero actualmente esta vacia. No hay una aplicacion o script de frontend implementado en el estado actual del repositorio.
-
-## 16. Comandos utiles
+Para compilar y empaquetar:
 
 ```bash
-# Levantar infraestructura
-docker compose up -d
-
-# Detener contenedores
-docker compose down
-
-# Ejecutar la API
-mvnw.cmd spring-boot:run
-
-# Ejecutar pruebas
-mvnw.cmd test
-
-# Empaquetar
 mvnw.cmd package
-
-# Consultar tablas MySQL
-docker exec -it sigec-mysql mysql -u sigec -psigecpass sigec -e "SHOW TABLES;"
 ```
 
-## 17. Convenciones de desarrollo
+## 10. Alcance actual
 
-- Mantener el flujo `Controller -> Service -> Repository -> BD`.
-- No exponer entidades JPA directamente desde los controladores.
-- Usar DTO de request y response.
-- Validar entradas con `@Valid` y anotar los DTO con Bean Validation.
-- Mantener `ddl-auto=validate`.
-- Agregar cambios de esquema mediante nuevas migraciones Flyway.
-- Registrar cambios de entidades cuando cambie el esquema.
-- Mantener los nombres de migraciones con formato `Vn__descripcion.sql`.
+El repositorio implementa el backend REST, autenticación JWT, persistencia,
+reportes y plantilla PDF de recibos. La carpeta `frontend/` no contiene una
+aplicación frontend implementada.
