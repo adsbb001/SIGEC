@@ -29,7 +29,6 @@ public class LoteEmisionEntity {
     @Column(name = "monto", nullable = false, precision = 12, scale = 2)
     private BigDecimal monto;
 
-    // TODOS, SECCION o SOCIO
     @Column(name = "alcance", nullable = false, length = 10)
     private String alcance;
 

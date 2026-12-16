@@ -12,6 +12,7 @@ public class CargoResponse {
     private Integer id;
     private Integer puestoId;
     private String puestoCodigo;
+    private String puestoSeccion;
     private Integer socioId;
     private String duenoNombre;
     private Integer conceptoId;

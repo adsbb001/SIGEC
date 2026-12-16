@@ -1,24 +1,26 @@
 package com.cibertec.proyectofinal1.service;
 
 import com.cibertec.proyectofinal1.dto.response.*;
-import com.cibertec.proyectofinal1.enums.EstadoCargo;
-import com.cibertec.proyectofinal1.enums.EstadoLote;
+import com.cibertec.proyectofinal1.enums.EstadoPago;
 import com.cibertec.proyectofinal1.enums.MetodoPago;
-import com.cibertec.proyectofinal1.enums.TipoDueno;
 
 import java.time.LocalDate;
+import java.util.List;
 
 public interface IReporteService {
 
-    ReporteResponse<ReporteSocioFila> reporteSocios(Boolean activo, Boolean soloConDeuda);
+    EstadoCuentaResponse estadoCuenta(Integer socioId);
 
-    ReporteResponse<ReportePuestoFila> reportePuestos(String seccion, TipoDueno tipoDueno, Boolean activo);
+    List<ReciboResumenResponse> listarRecibos(LocalDate desde, LocalDate hasta, MetodoPago metodo,
+                                              EstadoPago estado, String busqueda);
 
-    ReporteResponse<ReporteConceptoFila> reporteConceptos(Boolean activo);
+    ReciboResponse obtenerRecibo(Integer pagoId);
 
-    ReporteResponse<?> reporteCargos(EstadoCargo estado, String periodo, Integer conceptoId);
+    RecaudacionResponse recaudacionPorPeriodo(LocalDate desde, LocalDate hasta);
 
-    ReporteResponse<ReporteLoteFila> reporteLotes(String periodo, EstadoLote estado);
+    RecaudacionResponse recaudacionPorMetodo(LocalDate desde, LocalDate hasta);
 
-    ReporteResponse<ReporteCajaFila> reporteCaja(LocalDate desde, LocalDate hasta, MetodoPago metodo);
+    RecaudacionResponse recaudacionPorConcepto(LocalDate desde, LocalDate hasta);
+
+    MorosidadResponse morosidad();
 }

@@ -137,6 +137,7 @@ public class CargoService implements ICargoService {
                 .id(cargo.getId())
                 .puestoId(cargo.getPuesto().getId())
                 .puestoCodigo(cargo.getPuesto().getCodigo())
+                .puestoSeccion(cargo.getPuesto().getSeccion())
                 .socioId(socio != null ? socio.getId() : null)
                 .duenoNombre(socio != null ? socio.getNombres() : DUENO_ASOCIACION)
                 .conceptoId(cargo.getConcepto().getId())

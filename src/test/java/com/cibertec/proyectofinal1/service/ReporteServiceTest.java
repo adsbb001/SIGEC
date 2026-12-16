@@ -1,7 +1,9 @@
 package com.cibertec.proyectofinal1.service;
 
 import com.cibertec.proyectofinal1.dto.response.*;
-import com.cibertec.proyectofinal1.enums.*;
+import com.cibertec.proyectofinal1.enums.EstadoCargo;
+import com.cibertec.proyectofinal1.enums.EstadoPago;
+import com.cibertec.proyectofinal1.enums.MetodoPago;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,214 +14,240 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ReporteServiceTest {
 
     @Mock private ISocioService iSocioService;
-    @Mock private IPuestoService iPuestoService;
-    @Mock private IConceptoCobroService iConceptoCobroService;
     @Mock private ICargoService iCargoService;
-    @Mock private ILoteEmisionService iLoteEmisionService;
     @Mock private IPagoService iPagoService;
 
     private ReporteService servicio;
 
     @BeforeEach
     void setUp() {
-        servicio = new ReporteService(iSocioService, iPuestoService, iConceptoCobroService,
-                iCargoService, iLoteEmisionService, iPagoService);
+        servicio = new ReporteService(iSocioService, iCargoService, iPagoService);
     }
 
     private static BigDecimal bd(String valor) {
         return new BigDecimal(valor);
     }
 
+    private static PagoDetalleResponse detalle(int cargoId, Integer socioId, String socio, String doc,
+                                               String concepto, String periodo, String monto) {
+        return PagoDetalleResponse.builder()
+                .cargoId(cargoId).puestoCodigo("P-" + cargoId)
+                .socioId(socioId).socioNombre(socio).socioDocumento(doc)
+                .conceptoNombre(concepto).periodo(periodo).monto(bd(monto)).build();
+    }
 
-    private List<SocioResponse> socios() {
+    private static PagoResponse pago(int id, LocalDate fecha, MetodoPago metodo, EstadoPago estado,
+                                     String total, PagoDetalleResponse... detalles) {
+        return PagoResponse.builder()
+                .id(id).numero(String.format("R-%06d", id)).fecha(fecha).metodo(metodo)
+                .estado(estado).total(bd(total)).usuarioNombre("Tesorero")
+                .createdAt(LocalDateTime.of(fecha, java.time.LocalTime.of(10, 30)))
+                .detalles(List.of(detalles)).build();
+    }
+
+    private static CargoResponse cargo(int id, Integer socioId, String concepto, String seccion,
+                                       String periodo, EstadoCargo estado, String monto) {
+        return CargoResponse.builder()
+                .id(id).puestoCodigo("P-" + id).puestoSeccion(seccion).socioId(socioId)
+                .conceptoNombre(concepto).periodo(periodo).estado(estado).monto(bd(monto)).build();
+    }
+
+    private List<PagoResponse> pagosDemo() {
         return List.of(
-                SocioResponse.builder().id(1).documento("11111111").nombres("Zoila Rios").telefono("999")
-                        .activo(true).totalPuestos(2L).deudaPendiente(bd("100.50")).build(),
-                SocioResponse.builder().id(2).documento("22222222").nombres("Ana Torres")
-                        .activo(true).totalPuestos(1L).deudaPendiente(bd("0")).build(),
-                SocioResponse.builder().id(3).documento("33333333").nombres("Beto Cruz").telefono("888")
-                        .activo(false).totalPuestos(0L).deudaPendiente(bd("250")).build());
+                pago(1, LocalDate.of(2026, 10, 5), MetodoPago.EFECTIVO, EstadoPago.EMITIDO, "100.00",
+                        detalle(1, 1, "Ana Torres", "11111111", "Agua", "2026-10", "40.00"),
+                        detalle(2, 1, "Ana Torres", "11111111", "Mantenimiento", "2026-10", "60.00")),
+                pago(2, LocalDate.of(2026, 11, 3), MetodoPago.YAPE, EstadoPago.EMITIDO, "50.00",
+                        detalle(3, 2, "Beto Cruz", "22222222", "Agua", "2026-11", "50.00")),
+                pago(3, LocalDate.of(2026, 11, 9), MetodoPago.EFECTIVO, EstadoPago.EMITIDO, "30.00",
+                        detalle(4, 2, "Beto Cruz", "22222222", "Mantenimiento", "2026-11", "30.00")),
+                pago(4, LocalDate.of(2026, 11, 10), MetodoPago.PLIN, EstadoPago.ANULADO, "70.00",
+                        detalle(5, 1, "Ana Torres", "11111111", "Agua", "2026-11", "70.00")));
     }
 
-    @Test
-    void socios_ordenaPorDeudaYCalculaResumen() {
-        when(iSocioService.listarTodos()).thenReturn(socios());
-
-        ReporteResponse<ReporteSocioFila> reporte = servicio.reporteSocios(null, null);
-
-        assertThat(reporte.getFilas()).extracting(ReporteSocioFila::getNombres)
-                .containsExactly("Beto Cruz", "Zoila Rios", "Ana Torres");
-        assertThat(reporte.getResumen().get("totalSocios")).isEqualTo(3);
-        assertThat(reporte.getResumen().get("sociosActivos")).isEqualTo(2);
-        assertThat(reporte.getResumen().get("totalPuestos")).isEqualTo(3);
-        assertThat(reporte.getResumen().get("deudaTotal")).isEqualTo(bd("350.50"));
-        assertThat(reporte.getFiltros()).startsWith("ninguno");
-    }
-
-    @Test
-    void socios_filtraActivosConDeuda() {
-        when(iSocioService.listarTodos()).thenReturn(socios());
-
-        ReporteResponse<ReporteSocioFila> reporte = servicio.reporteSocios(true, true);
-
-        assertThat(reporte.getFilas()).extracting(ReporteSocioFila::getNombres).containsExactly("Zoila Rios");
-        assertThat(reporte.getFiltros()).isEqualTo("Estado: Activos · Solo con deuda pendiente");
-    }
 
 
     @Test
-    void puestos_ordenaPorSeccionYCuentaLosDeLaAsociacion() {
-        when(iPuestoService.listarTodos()).thenReturn(List.of(
-                PuestoResponse.builder().id(1).codigo("B-02").seccion("Bazar").tipoDueno(TipoDueno.SOCIO)
-                        .socioNombre("Zoila Rios").activo(true).deudaPendiente(bd("40")).build(),
-                PuestoResponse.builder().id(2).codigo("A-01").seccion("Abarrotes").tipoDueno(TipoDueno.SOCIO)
-                        .socioNombre("Ana Torres").activo(true).deudaPendiente(bd("0")).build(),
-                PuestoResponse.builder().id(3).codigo("B-01").seccion("Bazar").tipoDueno(TipoDueno.ASOCIACION)
-                        .activo(false).deudaPendiente(bd("60.25")).build()));
+    void estadoCuenta_calculaGeneradoPagadoYPendiente() {
+        when(iSocioService.buscarPorId(1)).thenReturn(SocioResponse.builder()
+                .id(1).documento("11111111").nombres("Ana Torres").telefono("999").activo(true).build());
+        when(iCargoService.listar(null, null, null, 1, null)).thenReturn(List.of(
+                cargo(1, 1, "Agua", "Abarrotes", "2026-10", EstadoCargo.PAGADO, "40.00"),
+                cargo(2, 1, "Mantenimiento", "Abarrotes", "2026-11", EstadoCargo.PENDIENTE, "60.00"),
+                cargo(3, 1, "Agua", "Abarrotes", "2026-11", EstadoCargo.ANULADO, "25.00")));
+        when(iPagoService.listarPorSocio(1)).thenReturn(List.of(pagosDemo().get(0)));
 
-        ReporteResponse<ReportePuestoFila> reporte = servicio.reportePuestos(null, null, null);
+        EstadoCuentaResponse r = servicio.estadoCuenta(1);
 
-        assertThat(reporte.getFilas()).extracting(ReportePuestoFila::getCodigo)
-                .containsExactly("A-01", "B-01", "B-02");
-        assertThat(reporte.getFilas().get(1).getDueno()).isEqualTo("Asociación");
-        assertThat(reporte.getResumen().get("puestosAsociacion")).isEqualTo(1);
-        assertThat(reporte.getResumen().get("puestosActivos")).isEqualTo(2);
-        assertThat(reporte.getResumen().get("deudaTotal")).isEqualTo(bd("100.25"));
+        assertThat(r.getSocio().getNombres()).isEqualTo("Ana Torres");
+        assertThat(r.getTotalPagado()).isEqualByComparingTo("40.00");
+        assertThat(r.getTotalPendiente()).isEqualByComparingTo("60.00");
+        assertThat(r.getTotalGenerado()).isEqualByComparingTo("100.00");
+        assertThat(r.getTotalAnulado()).isEqualByComparingTo("25.00");
+        // Los cargos salen del mas reciente al mas antiguo
+        assertThat(r.getCargos()).extracting(EstadoCuentaResponse.CargoFila::getPeriodo)
+                .containsExactly("2026-11", "2026-11", "2026-10");
+        assertThat(r.getRecibos()).hasSize(1);
+        assertThat(r.getRecibos().get(0).getNumero()).isEqualTo("R-000001");
+        assertThat(r.getRecibos().get(0).getTotal()).isEqualByComparingTo("100.00");
     }
+
 
 
     @Test
-    void conceptos_ignoraCargosAnuladosEnLosTotales() {
-        when(iConceptoCobroService.listarTodos()).thenReturn(List.of(
-                ConceptoCobroResponse.builder().id(10).nombre("Mantenimiento").montoSugerido(bd("30")).activo(true).build()));
-        when(iCargoService.listar(null, null, null, null, null)).thenReturn(List.of(
-                cargo(1, EstadoCargo.PENDIENTE, "2026-11", "30"),
-                cargo(2, EstadoCargo.PAGADO, "2026-11", "30"),
-                cargo(3, EstadoCargo.ANULADO, "2026-10", "30")));
+    void listarRecibos_buscaPorSocioYFiltraPorEstado() {
+        when(iPagoService.listarTodos()).thenReturn(pagosDemo());
 
-        ReporteResponse<ReporteConceptoFila> reporte = servicio.reporteConceptos(null);
+        List<ReciboResumenResponse> porNombre = servicio.listarRecibos(null, null, null, null, "beto");
+        List<ReciboResumenResponse> anulados = servicio.listarRecibos(null, null, null, EstadoPago.ANULADO, null);
+        List<ReciboResumenResponse> porDocumento = servicio.listarRecibos(null, null, null, null, "11111111");
 
-        ReporteConceptoFila fila = reporte.getFilas().get(0);
-        assertThat(fila.getCargosEmitidos()).isEqualTo(2);
-        assertThat(fila.getTotalEmitido()).isEqualTo(bd("60"));
-        assertThat(fila.getTotalCobrado()).isEqualTo(bd("30"));
-        assertThat(fila.getTotalPendiente()).isEqualTo(bd("30"));
-    }
-
-
-    private CargoResponse cargo(int id, EstadoCargo estado, String periodo, String monto) {
-        return CargoResponse.builder().id(id).puestoCodigo("A-0" + id).duenoNombre("Ana Torres")
-                .conceptoId(10).conceptoNombre("Mantenimiento").periodo(periodo).monto(bd(monto))
-                .estado(estado).fechaEmision(LocalDate.of(2026, 11, 1)).build();
+        assertThat(porNombre).extracting(ReciboResumenResponse::getNumero).containsExactly("R-000003", "R-000002");
+        assertThat(anulados).extracting(ReciboResumenResponse::getNumero).containsExactly("R-000004");
+        assertThat(porDocumento).hasSize(2);
+        assertThat(porNombre.get(0).getSocio()).isEqualTo("Beto Cruz");
     }
 
     @Test
-    void cargos_resumenPorEstado() {
-        when(iCargoService.listar(null, null, null, null, null)).thenReturn(List.of(
-                cargo(1, EstadoCargo.PENDIENTE, "2026-11", "30"),
-                cargo(2, EstadoCargo.PAGADO, "2026-11", "30"),
-                cargo(3, EstadoCargo.ANULADO, "2026-10", "15")));
+    void listarRecibos_filtraPorRangoYMetodo() {
+        when(iPagoService.listarTodos()).thenReturn(pagosDemo());
 
-        ReporteResponse<ReporteCargoFila> reporte = servicio.reporteCargos(null, null, null);
+        List<ReciboResumenResponse> r = servicio.listarRecibos(
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), MetodoPago.EFECTIVO, null, null);
 
-        assertThat(reporte.getFilas()).hasSize(3);
-        assertThat(reporte.getFilas().get(2).getPeriodo()).isEqualTo("2026-10");   // periodo mas reciente primero
-        assertThat(reporte.getResumen().get("montoPendiente")).isEqualTo(bd("30"));
-        assertThat(reporte.getResumen().get("montoPagado")).isEqualTo(bd("30"));
-        assertThat(reporte.getResumen().get("montoAnulado")).isEqualTo(bd("15"));
-        assertThat(reporte.getResumen().get("itemsAnulados")).isEqualTo(1);
+        assertThat(r).extracting(ReciboResumenResponse::getNumero).containsExactly("R-000003");
     }
 
     @Test
-    void cargos_rechazaPeriodoInvalido() {
-        assertThatThrownBy(() -> servicio.reporteCargos(null, "2026-13", null))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("AAAA-MM");
-    }
-
-
-    @Test
-    void lotes_describeElAlcanceYSumaSoloLosActivos() {
-        when(iLoteEmisionService.listarTodos()).thenReturn(List.of(
-                lote(1, "TODOS", null, null, EstadoLote.ACTIVO, 3, "90"),
-                lote(2, "SECCION", "Bazar", null, EstadoLote.ANULADO, 2, "30"),
-                lote(3, "SOCIO", null, "Ana Torres", EstadoLote.ACTIVO, 1, "10")));
-
-        ReporteResponse<ReporteLoteFila> reporte = servicio.reporteLotes(null, null);
-
-        assertThat(reporte.getFilas()).extracting(ReporteLoteFila::getAlcance)
-                .containsExactly("Socio: Ana Torres", "Sección: Bazar", "Todos los puestos");
-        assertThat(reporte.getResumen().get("lotesActivos")).isEqualTo(2);
-        assertThat(reporte.getResumen().get("lotesAnulados")).isEqualTo(1);
-        assertThat(reporte.getResumen().get("cargosCreados")).isEqualTo(4);
-        assertThat(reporte.getResumen().get("montoEmitido")).isEqualTo(bd("100"));
-    }
-
-    private LoteEmisionResponse lote(int id, String alcance, String seccion, String socio,
-                                     EstadoLote estado, int creados, String total) {
-        return LoteEmisionResponse.builder().id(id).conceptoNombre("Mantenimiento").periodo("2026-11")
-                .monto(bd("10")).montoTotal(bd(total)).alcance(alcance).seccion(seccion).socioNombre(socio)
-                .creados(creados).omitidos(0).estado(estado).usuarioNombre("Tesorero")
-                .createdAt(LocalDateTime.of(2026, 11, 1, 9, 0)).build();
-    }
-
-
-    private PagoResponse pago(int id, String numero, LocalDate fecha, MetodoPago metodo, EstadoPago estado, String total) {
-        return PagoResponse.builder().id(id).numero(numero).fecha(fecha).metodo(metodo).estado(estado)
-                .total(bd(total)).usuarioNombre("Tesorero").detalles(List.of(PagoDetalleResponse.builder().build()))
-                .build();
-    }
-
-    @Test
-    void caja_noCuentaLosRecibosAnuladosComoCobrado() {
-        LocalDate dia = LocalDate.of(2026, 11, 2);
-        when(iPagoService.listarTodos()).thenReturn(List.of(
-                pago(1, "R-000002", dia, MetodoPago.YAPE, EstadoPago.EMITIDO, "45"),
-                pago(2, "R-000001", dia, MetodoPago.EFECTIVO, EstadoPago.EMITIDO, "30"),
-                pago(3, "R-000003", dia, MetodoPago.EFECTIVO, EstadoPago.ANULADO, "99")));
-
-        ReporteResponse<ReporteCajaFila> reporte = servicio.reporteCaja(null, null, null);
-
-        assertThat(reporte.getFilas()).extracting(ReporteCajaFila::getNumero)
-                .containsExactly("R-000001", "R-000002", "R-000003");
-        assertThat(reporte.getResumen().get("recibosEmitidos")).isEqualTo(2);
-        assertThat(reporte.getResumen().get("recibosAnulados")).isEqualTo(1);
-        assertThat(reporte.getResumen().get("totalCobrado")).isEqualTo(bd("75"));
-        assertThat(reporte.getResumen().get("totalAnulado")).isEqualTo(bd("99"));
-        assertThat(reporte.getResumen().get("efectivo")).isEqualTo(bd("30"));
-        assertThat(reporte.getResumen().get("yape")).isEqualTo(bd("45"));
-        assertThat(reporte.getResumen().get("plin")).isEqualTo(BigDecimal.ZERO);
-    }
-
-    @Test
-    void caja_filtraPorRangoDeFechasInclusivo() {
-        when(iPagoService.listarTodos()).thenReturn(List.of(
-                pago(1, "R-000001", LocalDate.of(2026, 11, 1), MetodoPago.EFECTIVO, EstadoPago.EMITIDO, "10"),
-                pago(2, "R-000002", LocalDate.of(2026, 11, 2), MetodoPago.EFECTIVO, EstadoPago.EMITIDO, "20"),
-                pago(3, "R-000003", LocalDate.of(2026, 11, 3), MetodoPago.EFECTIVO, EstadoPago.EMITIDO, "30"),
-                pago(4, "R-000004", LocalDate.of(2026, 11, 4), MetodoPago.EFECTIVO, EstadoPago.EMITIDO, "40")));
-
-        ReporteResponse<ReporteCajaFila> reporte =
-                servicio.reporteCaja(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 3), null);
-
-        assertThat(reporte.getFilas()).hasSize(2);
-        assertThat(reporte.getFiltros()).isEqualTo("Desde: 02/11/2026 · Hasta: 03/11/2026");
-    }
-
-    @Test
-    void caja_rechazaRangoInvertido() {
-        assertThatThrownBy(() -> servicio.reporteCaja(LocalDate.of(2026, 11, 5), LocalDate.of(2026, 11, 1), null))
+    void listarRecibos_rechazaRangoInvertido() {
+        assertThatThrownBy(() -> servicio.listarRecibos(
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 11, 1), null, null, null))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void obtenerRecibo_armaElDocumentoConSocioYLineas() {
+        when(iPagoService.buscarPorId(1)).thenReturn(pagosDemo().get(0));
+
+        ReciboResponse r = servicio.obtenerRecibo(1);
+
+        assertThat(r.getNumero()).isEqualTo("R-000001");
+        assertThat(r.getTotal()).isEqualByComparingTo("100.00");
+        assertThat(r.getEstado()).isEqualTo(EstadoPago.EMITIDO);
+        assertThat(r.getCajero()).isEqualTo("Tesorero");
+        assertThat(r.getSocios()).hasSize(1);            // el mismo socio en dos lineas cuenta una vez
+        assertThat(r.getSocios().get(0).getDocumento()).isEqualTo("11111111");
+        assertThat(r.getLineas()).extracting(ReciboResponse.Linea::getConcepto)
+                .containsExactly("Agua", "Mantenimiento");
+    }
+
+
+
+    @Test
+    void recaudacionPorMetodo_ignoraAnuladosYMuestraTodosLosMetodos() {
+        when(iPagoService.listarTodos()).thenReturn(pagosDemo());
+
+        RecaudacionResponse r = servicio.recaudacionPorMetodo(null, null);
+
+        assertThat(r.getTotalRecaudado()).isEqualByComparingTo("180.00");
+        assertThat(r.getRecibos()).isEqualTo(3);
+        assertThat(r.getRecibosAnulados()).isEqualTo(1);
+        assertThat(r.getPromedioPorRecibo()).isEqualByComparingTo("60.00");
+        assertThat(r.getFilas()).hasSize(4);
+        assertThat(r.getFilas().get(0).getClave()).isEqualTo("EFECTIVO");
+        assertThat(r.getFilas().get(0).getMonto()).isEqualByComparingTo("130.00");
+        assertThat(r.getFilas().get(0).getPorcentaje()).isEqualByComparingTo("72.2");
+        assertThat(r.getFilas()).filteredOn(f -> f.getClave().equals("TRANSFERENCIA"))
+                .singleElement().satisfies(f -> assertThat(f.getMonto()).isEqualByComparingTo("0"));
+    }
+
+    @Test
+    void recaudacionPorPeriodo_agrupaPorMesEnOrdenCronologico() {
+        when(iPagoService.listarTodos()).thenReturn(pagosDemo());
+
+        RecaudacionResponse r = servicio.recaudacionPorPeriodo(null, null);
+
+        assertThat(r.getFilas()).extracting(RecaudacionResponse.Fila::getClave)
+                .containsExactly("2026-10", "2026-11");
+        assertThat(r.getFilas().get(0).getMonto()).isEqualByComparingTo("100.00");
+        assertThat(r.getFilas().get(1).getMonto()).isEqualByComparingTo("80.00");
+        assertThat(r.getFilas().get(1).getCantidad()).isEqualTo(2);
+    }
+
+    @Test
+    void recaudacionPorConcepto_sumaLasLineasDeLosRecibosEmitidos() {
+        when(iPagoService.listarTodos()).thenReturn(pagosDemo());
+
+        RecaudacionResponse r = servicio.recaudacionPorConcepto(LocalDate.of(2026, 11, 1), null);
+
+        // En noviembre solo hay emitidos R-000002 (Agua 50) y R-000003 (Mantenimiento 30)
+        assertThat(r.getFilas()).extracting(RecaudacionResponse.Fila::getEtiqueta)
+                .containsExactly("Agua", "Mantenimiento");
+        assertThat(r.getFilas().get(0).getMonto()).isEqualByComparingTo("50.00");
+        assertThat(r.getItems()).isEqualTo(2);
+    }
+
+    @Test
+    void recaudacion_sinRecibosDevuelveCeros() {
+        when(iPagoService.listarTodos()).thenReturn(List.of());
+
+        RecaudacionResponse r = servicio.recaudacionPorMetodo(null, null);
+
+        assertThat(r.getTotalRecaudado()).isEqualByComparingTo("0");
+        assertThat(r.getPromedioPorRecibo()).isEqualByComparingTo("0");
+        assertThat(r.getFilas()).allSatisfy(f -> assertThat(f.getPorcentaje()).isEqualByComparingTo("0"));
+    }
+
+
+
+    @Test
+    void morosidad_separaVencidoDeVigenteYClasificaPorAntiguedad() {
+        YearMonth actual = YearMonth.now(ZoneId.of("America/Lima"));
+        String hace1 = actual.minusMonths(1).toString();
+        String hace2 = actual.minusMonths(2).toString();
+        String hace6 = actual.minusMonths(6).toString();
+
+        when(iCargoService.listar(null, null, null, null, null)).thenReturn(List.of(
+                cargo(1, 1, "Agua", "Abarrotes", hace1, EstadoCargo.PENDIENTE, "40.00"),
+                cargo(2, 1, "Mantenimiento", "Abarrotes", hace2, EstadoCargo.PENDIENTE, "60.00"),
+                cargo(3, 2, "Agua", "Carnes", hace6, EstadoCargo.PENDIENTE, "120.00"),
+                cargo(4, 2, "Agua", "Carnes", hace1, EstadoCargo.PAGADO, "100.00"),
+                cargo(5, 3, "Agua", "Carnes", actual.toString(), EstadoCargo.PENDIENTE, "20.00"),
+                cargo(6, 3, "Agua", "Carnes", hace1, EstadoCargo.ANULADO, "999.00"),
+                cargo(7, null, "Agua", "Carnes", hace1, EstadoCargo.PENDIENTE, "888.00")));
+        when(iSocioService.listarTodos()).thenReturn(List.of(
+                SocioResponse.builder().id(1).activo(true).build(),
+                SocioResponse.builder().id(2).activo(true).build(),
+                SocioResponse.builder().id(3).activo(true).build(),
+                SocioResponse.builder().id(4).activo(false).build()));
+
+        MorosidadResponse r = servicio.morosidad();
+
+        assertThat(r.getDeudaVencida()).isEqualByComparingTo("220.00");
+        assertThat(r.getDeudaVigente()).isEqualByComparingTo("20.00");
+        assertThat(r.getCargosVencidos()).isEqualTo(3);
+        assertThat(r.getSociosMorosos()).isEqualTo(2);
+        assertThat(r.getSociosActivos()).isEqualTo(3);
+        // vencido 220 sobre emitido vencido 320 (40 + 60 + 120 + 100 pagado) = 68,75 %
+        assertThat(r.getTasaMorosidad()).isEqualByComparingTo("68.8");
+        assertThat(r.getPorAntiguedad()).extracting(MorosidadResponse.Fila::getEtiqueta)
+                .containsExactly("1 mes de atraso", "2 meses de atraso", "3 meses de atraso", "4 meses o más");
+        assertThat(r.getPorAntiguedad().get(0).getMonto()).isEqualByComparingTo("40.00");
+        assertThat(r.getPorAntiguedad().get(3).getMonto()).isEqualByComparingTo("120.00");
+        assertThat(r.getPorConcepto().get(0).getEtiqueta()).isEqualTo("Agua");
+        assertThat(r.getPorSeccion()).extracting(MorosidadResponse.Fila::getEtiqueta)
+                .containsExactly("Carnes", "Abarrotes");
     }
 }
