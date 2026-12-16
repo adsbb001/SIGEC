@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 public class PagoDetalleResponse {
     private Integer cargoId;
     private String puestoCodigo;
+    private Integer socioId;
+    private String socioDocumento;
     private String socioNombre;
     private String conceptoNombre;
     private String periodo;

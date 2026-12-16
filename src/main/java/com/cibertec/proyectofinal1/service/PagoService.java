@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -158,6 +159,18 @@ public class PagoService implements IPagoService {
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<PagoResponse> listarPorSocio(Integer socioId) {
+        // Los recibos de un socio son los que tienen al menos un cargo suyo (incluye los anulados)
+        return iPagoDetalleRepository.findByCargo_Socio_Id(socioId).stream()
+                .map(PagoDetalleEntity::getPago)
+                .distinct()
+                .sorted(Comparator.comparing(PagoEntity::getId).reversed())
+                .map(this::aResponse)
+                .toList();
+    }
+
     private PagoEntity obtener(Integer id) {
         return iPagoRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -188,6 +201,8 @@ public class PagoService implements IPagoService {
         return PagoDetalleResponse.builder()
                 .cargoId(cargo.getId())
                 .puestoCodigo(cargo.getPuesto() != null ? cargo.getPuesto().getCodigo() : null)
+                .socioId(cargo.getSocio() != null ? cargo.getSocio().getId() : null)
+                .socioDocumento(cargo.getSocio() != null ? cargo.getSocio().getDocumento() : null)
                 .socioNombre(cargo.getSocio() != null ? cargo.getSocio().getNombres() : null)
                 .conceptoNombre(cargo.getConcepto() != null ? cargo.getConcepto().getNombre() : null)
                 .periodo(cargo.getPeriodo())

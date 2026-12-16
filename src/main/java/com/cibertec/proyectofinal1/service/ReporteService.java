@@ -2,10 +2,8 @@ package com.cibertec.proyectofinal1.service;
 
 import com.cibertec.proyectofinal1.dto.response.*;
 import com.cibertec.proyectofinal1.enums.EstadoCargo;
-import com.cibertec.proyectofinal1.enums.EstadoLote;
 import com.cibertec.proyectofinal1.enums.EstadoPago;
 import com.cibertec.proyectofinal1.enums.MetodoPago;
-import com.cibertec.proyectofinal1.enums.TipoDueno;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,21 +11,27 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-
+/**
+ * Reportes de SIGEC. No repite lo que ya muestran Lotes, Caja y Cargos:
+ * aqui solo hay consulta por socio, recibo individual y resumenes agregados.
+ */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -36,324 +40,388 @@ public class ReporteService implements IReporteService {
     private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter FORMATO_FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-    private static final String PERIODO_REGEX = "^[0-9]{4}-(0[1-9]|1[0-2])$";
-    private static final String DUENO_ASOCIACION = "Asociación";
+    private static final BigDecimal CIEN = BigDecimal.valueOf(100);
+    private static final String SIN_SECCION = "Sin sección";
 
     private final ISocioService iSocioService;
-    private final IPuestoService iPuestoService;
-    private final IConceptoCobroService iConceptoCobroService;
     private final ICargoService iCargoService;
-    private final ILoteEmisionService iLoteEmisionService;
     private final IPagoService iPagoService;
 
 
-    @Override
-    public ReporteResponse<ReporteSocioFila> reporteSocios(Boolean activo, Boolean soloConDeuda) {
-        boolean conDeuda = Boolean.TRUE.equals(soloConDeuda);
-
-        List<ReporteSocioFila> filas = iSocioService.listarTodos().stream()
-                .filter(s -> activo == null || Objects.equals(s.getActivo(), activo))
-                .filter(s -> !conDeuda || nz(s.getDeudaPendiente()).signum() > 0)
-                .sorted(Comparator.comparing((SocioResponse s) -> nz(s.getDeudaPendiente())).reversed()
-                        .thenComparing(SocioResponse::getNombres, String.CASE_INSENSITIVE_ORDER))
-                .map(s -> ReporteSocioFila.builder()
-                        .documento(s.getDocumento())
-                        .nombres(s.getNombres())
-                        .telefono(s.getTelefono())
-                        .estado(Boolean.TRUE.equals(s.getActivo()) ? "Activo" : "Inactivo")
-                        .totalPuestos(s.getTotalPuestos() == null ? 0 : s.getTotalPuestos().intValue())
-                        .deudaPendiente(nz(s.getDeudaPendiente()))
-                        .build())
-                .toList();
-
-        Map<String, Object> resumen = new LinkedHashMap<>();
-        resumen.put("totalSocios", filas.size());
-        resumen.put("sociosActivos", contar(filas, f -> "Activo".equals(f.getEstado())));
-        resumen.put("totalPuestos", filas.stream().mapToInt(ReporteSocioFila::getTotalPuestos).sum());
-        resumen.put("deudaTotal", sumar(filas, ReporteSocioFila::getDeudaPendiente));
-
-        List<String> filtros = new ArrayList<>();
-        if (activo != null) filtros.add("Estado: " + (activo ? "Activos" : "Inactivos"));
-        if (conDeuda) filtros.add("Solo con deuda pendiente");
-
-        return armar("Reporte de socios", filtros, filas, resumen);
-    }
-
+    // ---------------------------------------------------------------- Estado de cuenta
 
     @Override
-    public ReporteResponse<ReportePuestoFila> reportePuestos(String seccion, TipoDueno tipoDueno, Boolean activo) {
-        String textoSeccion = seccion == null ? "" : seccion.trim();
-        String buscada = textoSeccion.toLowerCase();
+    public EstadoCuentaResponse estadoCuenta(Integer socioId) {
+        // Si el socio no existe, buscarPorId responde 404
+        SocioResponse socio = iSocioService.buscarPorId(socioId);
 
-        List<PuestoResponse> origen = iPuestoService.listarTodos().stream()
-                .filter(p -> buscada.isEmpty() || p.getSeccion().toLowerCase().contains(buscada))
-                .filter(p -> tipoDueno == null || p.getTipoDueno() == tipoDueno)
-                .filter(p -> activo == null || Objects.equals(p.getActivo(), activo))
-                .sorted(Comparator.comparing((PuestoResponse p) -> p.getSeccion(), String.CASE_INSENSITIVE_ORDER)
-                        .thenComparing(PuestoResponse::getCodigo))
-                .toList();
-
-        List<ReportePuestoFila> filas = origen.stream()
-                .map(p -> ReportePuestoFila.builder()
-                        .seccion(p.getSeccion())
-                        .codigo(p.getCodigo())
-                        .tipoDueno(p.getTipoDueno() == TipoDueno.SOCIO ? "Socio" : DUENO_ASOCIACION)
-                        .dueno(p.getSocioNombre() != null ? p.getSocioNombre() : DUENO_ASOCIACION)
-                        .estado(Boolean.TRUE.equals(p.getActivo()) ? "Activo" : "Inactivo")
-                        .deudaPendiente(nz(p.getDeudaPendiente()))
-                        .build())
-                .toList();
-
-        Map<String, Object> resumen = new LinkedHashMap<>();
-        resumen.put("totalPuestos", filas.size());
-        resumen.put("puestosActivos", contar(origen, p -> Boolean.TRUE.equals(p.getActivo())));
-        resumen.put("puestosAsociacion", contar(origen, p -> p.getTipoDueno() == TipoDueno.ASOCIACION));
-        resumen.put("deudaTotal", sumar(filas, ReportePuestoFila::getDeudaPendiente));
-
-        List<String> filtros = new ArrayList<>();
-        if (!textoSeccion.isEmpty()) filtros.add("Sección: " + textoSeccion);
-        if (tipoDueno != null) filtros.add("Tipo de dueño: " + (tipoDueno == TipoDueno.SOCIO ? "Socio" : DUENO_ASOCIACION));
-        if (activo != null) filtros.add("Estado: " + (activo ? "Activos" : "Inactivos"));
-
-        return armar("Reporte de puestos", filtros, filas, resumen);
-    }
-
-
-    @Override
-    public ReporteResponse<ReporteConceptoFila> reporteConceptos(Boolean activo) {
-        // "Emitido" = todo cargo que no esta anulado
-        Map<Integer, List<CargoResponse>> cargosPorConcepto = iCargoService.listar(null, null, null, null, null).stream()
-                .filter(c -> c.getEstado() != EstadoCargo.ANULADO)
-                .collect(Collectors.groupingBy(CargoResponse::getConceptoId));
-
-        List<ReporteConceptoFila> filas = iConceptoCobroService.listarTodos().stream()
-                .filter(c -> activo == null || Objects.equals(c.getActivo(), activo))
-                .sorted(Comparator.comparing(ConceptoCobroResponse::getNombre, String.CASE_INSENSITIVE_ORDER))
-                .map(c -> {
-                    List<CargoResponse> cargos = cargosPorConcepto.getOrDefault(c.getId(), List.of());
-                    return ReporteConceptoFila.builder()
-                            .nombre(c.getNombre())
-                            .descripcion(c.getDescripcion())
-                            .montoSugerido(nz(c.getMontoSugerido()))
-                            .estado(Boolean.TRUE.equals(c.getActivo()) ? "Activo" : "Inactivo")
-                            .cargosEmitidos(cargos.size())
-                            .totalEmitido(sumar(cargos, CargoResponse::getMonto))
-                            .totalCobrado(sumarPorEstado(cargos, EstadoCargo.PAGADO))
-                            .totalPendiente(sumarPorEstado(cargos, EstadoCargo.PENDIENTE))
-                            .build();
-                })
-                .toList();
-
-        Map<String, Object> resumen = new LinkedHashMap<>();
-        resumen.put("totalConceptos", filas.size());
-        resumen.put("conceptosActivos", contar(filas, f -> "Activo".equals(f.getEstado())));
-        resumen.put("totalEmitido", sumar(filas, ReporteConceptoFila::getTotalEmitido));
-        resumen.put("totalCobrado", sumar(filas, ReporteConceptoFila::getTotalCobrado));
-        resumen.put("totalPendiente", sumar(filas, ReporteConceptoFila::getTotalPendiente));
-
-        List<String> filtros = new ArrayList<>();
-        if (activo != null) filtros.add("Estado: " + (activo ? "Activos" : "Inactivos"));
-
-        return armar("Reporte de conceptos de cobro", filtros, filas, resumen);
-    }
-
-
-    @Override
-    public ReporteResponse<ReporteCargoFila> reporteCargos(EstadoCargo estado, String periodo, Integer conceptoId) {
-        String per = normalizarPeriodo(periodo);
-
-        // Si piden un concepto que no existe, buscarPorId responde 404
-        String nombreConcepto = conceptoId == null ? null : iConceptoCobroService.buscarPorId(conceptoId).getNombre();
-
-        List<CargoResponse> origen = iCargoService.listar(estado, per, null, null, conceptoId).stream()
+        List<CargoResponse> origen = iCargoService.listar(null, null, null, socioId, null).stream()
                 .sorted(Comparator.comparing(CargoResponse::getPeriodo, Comparator.<String>reverseOrder())
-                        .thenComparing(CargoResponse::getPuestoCodigo)
                         .thenComparing(CargoResponse::getConceptoNombre))
                 .toList();
 
-        List<ReporteCargoFila> filas = origen.stream()
-                .map(c -> ReporteCargoFila.builder()
-                        .id(c.getId())
-                        .puesto(c.getPuestoCodigo())
-                        .dueno(c.getDuenoNombre())
-                        .concepto(c.getConceptoNombre())
+        List<EstadoCuentaResponse.CargoFila> cargos = origen.stream()
+                .map(c -> EstadoCuentaResponse.CargoFila.builder()
                         .periodo(c.getPeriodo())
-                        .fechaEmision(c.getFechaEmision() == null ? "" : c.getFechaEmision().format(FORMATO_FECHA))
-                        .estado(capitalizar(c.getEstado()))
+                        .concepto(c.getConceptoNombre())
+                        .puesto(c.getPuestoCodigo())
+                        .estado(c.getEstado())
                         .monto(nz(c.getMonto()))
                         .build())
                 .toList();
 
-        Map<String, Object> resumen = new LinkedHashMap<>();
-        resumen.put("totalCargos", filas.size());
-        resumen.put("montoPendiente", sumarPorEstado(origen, EstadoCargo.PENDIENTE));
-        resumen.put("montoPagado", sumarPorEstado(origen, EstadoCargo.PAGADO));
-        resumen.put("montoAnulado", sumarPorEstado(origen, EstadoCargo.ANULADO));
-        resumen.put("itemsPendientes", contar(origen, c -> c.getEstado() == EstadoCargo.PENDIENTE));
-        resumen.put("itemsPagados", contar(origen, c -> c.getEstado() == EstadoCargo.PAGADO));
-        resumen.put("itemsAnulados", contar(origen, c -> c.getEstado() == EstadoCargo.ANULADO));
-
-        List<String> filtros = new ArrayList<>();
-        if (estado != null) filtros.add("Estado: " + capitalizar(estado));
-        if (per != null) filtros.add("Periodo: " + per);
-        if (nombreConcepto != null) filtros.add("Concepto: " + nombreConcepto);
-
-        return armar("Reporte de cargos", filtros, filas, resumen);
-    }
-
-
-    @Override
-    public ReporteResponse<ReporteLoteFila> reporteLotes(String periodo, EstadoLote estado) {
-        String per = normalizarPeriodo(periodo);
-
-        List<LoteEmisionResponse> origen = iLoteEmisionService.listarTodos().stream()
-                .filter(l -> per == null || per.equals(l.getPeriodo()))
-                .filter(l -> estado == null || l.getEstado() == estado)
-                .sorted(Comparator.comparing(LoteEmisionResponse::getId).reversed())
-                .toList();
-
-        List<ReporteLoteFila> filas = origen.stream()
-                .map(l -> ReporteLoteFila.builder()
-                        .id(l.getId())
-                        .concepto(l.getConceptoNombre())
-                        .periodo(l.getPeriodo())
-                        .alcance(describirAlcance(l))
-                        .monto(nz(l.getMonto()))
-                        .creados(l.getCreados())
-                        .omitidos(l.getOmitidos())
-                        .montoTotal(nz(l.getMontoTotal()))
-                        .estado(capitalizar(l.getEstado()))
-                        .usuario(l.getUsuarioNombre())
-                        .fecha(l.getCreatedAt() == null ? "" : l.getCreatedAt().format(FORMATO_FECHA))
+        // Del recibo solo cuenta lo que corresponde a este socio (casi siempre es el total completo)
+        List<EstadoCuentaResponse.ReciboFila> recibos = iPagoService.listarPorSocio(socioId).stream()
+                .map(p -> EstadoCuentaResponse.ReciboFila.builder()
+                        .id(p.getId())
+                        .numero(p.getNumero())
+                        .fecha(p.getFecha())
+                        .metodo(p.getMetodo())
+                        .estado(p.getEstado())
+                        .total(sumar(detallesDelSocio(p, socioId), PagoDetalleResponse::getMonto))
                         .build())
+                .sorted(Comparator.comparing(EstadoCuentaResponse.ReciboFila::getFecha).reversed()
+                        .thenComparing(EstadoCuentaResponse.ReciboFila::getId, Comparator.reverseOrder()))
                 .toList();
 
-        List<LoteEmisionResponse> activos = origen.stream()
-                .filter(l -> l.getEstado() == EstadoLote.ACTIVO)
+        BigDecimal pendiente = sumarPorEstado(origen, EstadoCargo.PENDIENTE);
+        BigDecimal pagado = sumarPorEstado(origen, EstadoCargo.PAGADO);
+
+        return EstadoCuentaResponse.builder()
+                .socio(EstadoCuentaResponse.SocioDatos.builder()
+                        .id(socio.getId())
+                        .documento(socio.getDocumento())
+                        .nombres(socio.getNombres())
+                        .telefono(socio.getTelefono())
+                        .activo(socio.getActivo())
+                        .build())
+                .generadoEn(ahora())
+                .totalGenerado(pendiente.add(pagado))
+                .totalPagado(pagado)
+                .totalPendiente(pendiente)
+                .totalAnulado(sumarPorEstado(origen, EstadoCargo.ANULADO))
+                .cargos(cargos)
+                .recibos(recibos)
+                .build();
+    }
+
+    private List<PagoDetalleResponse> detallesDelSocio(PagoResponse pago, Integer socioId) {
+        return pago.getDetalles().stream()
+                .filter(d -> Objects.equals(d.getSocioId(), socioId))
                 .toList();
-
-        Map<String, Object> resumen = new LinkedHashMap<>();
-        resumen.put("totalLotes", filas.size());
-        resumen.put("lotesActivos", activos.size());
-        resumen.put("lotesAnulados", filas.size() - activos.size());
-        resumen.put("cargosCreados", activos.stream().mapToInt(LoteEmisionResponse::getCreados).sum());
-        resumen.put("montoEmitido", sumar(activos, LoteEmisionResponse::getMontoTotal));
-
-        List<String> filtros = new ArrayList<>();
-        if (per != null) filtros.add("Periodo: " + per);
-        if (estado != null) filtros.add("Estado: " + capitalizar(estado));
-
-        return armar("Reporte de lotes de emisión", filtros, filas, resumen);
     }
 
 
-    @Override
-    public ReporteResponse<ReporteCajaFila> reporteCaja(LocalDate desde, LocalDate hasta, MetodoPago metodo) {
-        if (desde != null && hasta != null && desde.isAfter(hasta)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "La fecha 'desde' no puede ser posterior a la fecha 'hasta'");
-        }
+    // ---------------------------------------------------------------- Recibos
 
-        List<PagoResponse> origen = iPagoService.listarTodos().stream()
+    @Override
+    public List<ReciboResumenResponse> listarRecibos(LocalDate desde, LocalDate hasta, MetodoPago metodo,
+                                                     EstadoPago estado, String busqueda) {
+        validarRango(desde, hasta);
+        String texto = busqueda == null ? "" : busqueda.trim().toLowerCase();
+
+        return iPagoService.listarTodos().stream()
                 .filter(p -> desde == null || !p.getFecha().isBefore(desde))
                 .filter(p -> hasta == null || !p.getFecha().isAfter(hasta))
                 .filter(p -> metodo == null || p.getMetodo() == metodo)
-                .sorted(Comparator.comparing(PagoResponse::getFecha)
-                        .thenComparing(PagoResponse::getNumero,
-                                Comparator.nullsLast(Comparator.<String>naturalOrder())))
-                .toList();
-
-        List<ReporteCajaFila> filas = origen.stream()
-                .map(p -> ReporteCajaFila.builder()
+                .filter(p -> estado == null || p.getEstado() == estado)
+                .filter(p -> texto.isEmpty() || coincide(p, texto))
+                .sorted(Comparator.comparing(PagoResponse::getFecha).reversed()
+                        .thenComparing(PagoResponse::getId, Comparator.reverseOrder()))
+                .map(p -> ReciboResumenResponse.builder()
+                        .id(p.getId())
                         .numero(p.getNumero())
-                        .fecha(p.getFecha().format(FORMATO_FECHA))
-                        .metodo(capitalizar(p.getMetodo()))
-                        .items(p.getDetalles() == null ? 0 : p.getDetalles().size())
-                        .usuario(p.getUsuarioNombre())
-                        .estado(capitalizar(p.getEstado()))
+                        .fecha(p.getFecha())
+                        .socio(nombresDeSocios(p))
+                        .metodo(p.getMetodo())
+                        .estado(p.getEstado())
                         .total(nz(p.getTotal()))
                         .build())
                 .toList();
+    }
 
-        List<PagoResponse> emitidos = origen.stream()
-                .filter(p -> p.getEstado() == EstadoPago.EMITIDO)
+    @Override
+    public ReciboResponse obtenerRecibo(Integer pagoId) {
+        // Si el recibo no existe, buscarPorId responde 404
+        PagoResponse pago = iPagoService.buscarPorId(pagoId);
+
+        Map<Integer, ReciboResponse.SocioDatos> socios = new LinkedHashMap<>();
+        for (PagoDetalleResponse d : pago.getDetalles()) {
+            if (d.getSocioId() != null) {
+                socios.putIfAbsent(d.getSocioId(), ReciboResponse.SocioDatos.builder()
+                        .documento(d.getSocioDocumento())
+                        .nombres(d.getSocioNombre())
+                        .build());
+            }
+        }
+
+        List<ReciboResponse.Linea> lineas = pago.getDetalles().stream()
+                .map(d -> ReciboResponse.Linea.builder()
+                        .concepto(d.getConceptoNombre())
+                        .puesto(d.getPuestoCodigo())
+                        .periodo(d.getPeriodo())
+                        .monto(nz(d.getMonto()))
+                        .build())
                 .toList();
 
-        Map<String, Object> resumen = new LinkedHashMap<>();
-        resumen.put("recibosEmitidos", emitidos.size());
-        resumen.put("recibosAnulados", origen.size() - emitidos.size());
-        resumen.put("totalCobrado", sumar(emitidos, PagoResponse::getTotal));
-        resumen.put("totalAnulado", sumar(
-                origen.stream().filter(p -> p.getEstado() == EstadoPago.ANULADO).toList(),
-                PagoResponse::getTotal));
-        resumen.put("efectivo", totalPorMetodo(emitidos, MetodoPago.EFECTIVO));
-        resumen.put("yape", totalPorMetodo(emitidos, MetodoPago.YAPE));
-        resumen.put("plin", totalPorMetodo(emitidos, MetodoPago.PLIN));
-        resumen.put("transferencia", totalPorMetodo(emitidos, MetodoPago.TRANSFERENCIA));
+        return ReciboResponse.builder()
+                .id(pago.getId())
+                .numero(pago.getNumero())
+                .fecha(pago.getFecha())
+                .emitidoEn(pago.getCreatedAt() == null ? null : pago.getCreatedAt().format(FORMATO_FECHA_HORA))
+                .cajero(pago.getUsuarioNombre())
+                .metodo(pago.getMetodo())
+                .estado(pago.getEstado())
+                .total(nz(pago.getTotal()))
+                .anuladoEn(pago.getAnuladoAt() == null ? null : pago.getAnuladoAt().format(FORMATO_FECHA_HORA))
+                .motivoAnulacion(pago.getMotivoAnulacion())
+                .socios(new ArrayList<>(socios.values()))
+                .lineas(lineas)
+                .build();
+    }
+
+    private boolean coincide(PagoResponse pago, String texto) {
+        if (pago.getNumero() != null && pago.getNumero().toLowerCase().contains(texto)) {
+            return true;
+        }
+        return pago.getDetalles().stream().anyMatch(d ->
+                (d.getSocioNombre() != null && d.getSocioNombre().toLowerCase().contains(texto))
+                        || (d.getSocioDocumento() != null && d.getSocioDocumento().contains(texto)));
+    }
+
+    private String nombresDeSocios(PagoResponse pago) {
+        List<String> nombres = pago.getDetalles().stream()
+                .map(PagoDetalleResponse::getSocioNombre)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        return nombres.isEmpty() ? "Asociación" : String.join(", ", nombres);
+    }
+
+
+    // ---------------------------------------------------------------- Recaudacion
+
+    @Override
+    public RecaudacionResponse recaudacionPorPeriodo(LocalDate desde, LocalDate hasta) {
+        List<PagoResponse> emitidos = pagosEmitidos(desde, hasta);
+
+        Map<String, List<PagoResponse>> porMes = emitidos.stream()
+                .collect(Collectors.groupingBy(p -> YearMonth.from(p.getFecha()).toString()));
+
+        BigDecimal total = sumar(emitidos, PagoResponse::getTotal);
+        List<RecaudacionResponse.Fila> filas = porMes.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(e -> fila(e.getKey(), e.getKey(), e.getValue().size(),
+                        sumar(e.getValue(), PagoResponse::getTotal), total))
+                .toList();
+
+        return armarRecaudacion(desde, hasta, emitidos, filas);
+    }
+
+    @Override
+    public RecaudacionResponse recaudacionPorMetodo(LocalDate desde, LocalDate hasta) {
+        List<PagoResponse> emitidos = pagosEmitidos(desde, hasta);
+
+        BigDecimal total = sumar(emitidos, PagoResponse::getTotal);
+        List<RecaudacionResponse.Fila> filas = new ArrayList<>();
+        for (MetodoPago metodo : MetodoPago.values()) {
+            List<PagoResponse> delMetodo = emitidos.stream().filter(p -> p.getMetodo() == metodo).toList();
+            filas.add(fila(metodo.name(), capitalizar(metodo), delMetodo.size(),
+                    sumar(delMetodo, PagoResponse::getTotal), total));
+        }
+        // El metodo que mas recauda va primero
+        filas.sort(Comparator.comparing(RecaudacionResponse.Fila::getMonto).reversed());
+
+        return armarRecaudacion(desde, hasta, emitidos, filas);
+    }
+
+    @Override
+    public RecaudacionResponse recaudacionPorConcepto(LocalDate desde, LocalDate hasta) {
+        List<PagoResponse> emitidos = pagosEmitidos(desde, hasta);
+
+        Map<String, List<PagoDetalleResponse>> porConcepto = emitidos.stream()
+                .flatMap(p -> p.getDetalles().stream())
+                .collect(Collectors.groupingBy(PagoDetalleResponse::getConceptoNombre));
+
+        BigDecimal total = sumar(emitidos, PagoResponse::getTotal);
+        List<RecaudacionResponse.Fila> filas = porConcepto.entrySet().stream()
+                .map(e -> fila(e.getKey(), e.getKey(), e.getValue().size(),
+                        sumar(e.getValue(), PagoDetalleResponse::getMonto), total))
+                .sorted(Comparator.comparing(RecaudacionResponse.Fila::getMonto).reversed()
+                        .thenComparing(RecaudacionResponse.Fila::getEtiqueta, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+
+        return armarRecaudacion(desde, hasta, emitidos, filas);
+    }
+
+    private List<PagoResponse> pagosEmitidos(LocalDate desde, LocalDate hasta) {
+        validarRango(desde, hasta);
+        return iPagoService.listarTodos().stream()
+                .filter(p -> p.getEstado() == EstadoPago.EMITIDO)
+                .filter(p -> desde == null || !p.getFecha().isBefore(desde))
+                .filter(p -> hasta == null || !p.getFecha().isAfter(hasta))
+                .toList();
+    }
+
+    private RecaudacionResponse armarRecaudacion(LocalDate desde, LocalDate hasta, List<PagoResponse> emitidos,
+                                                 List<RecaudacionResponse.Fila> filas) {
+        BigDecimal total = sumar(emitidos, PagoResponse::getTotal);
+        BigDecimal promedio = emitidos.isEmpty()
+                ? BigDecimal.ZERO
+                : total.divide(BigDecimal.valueOf(emitidos.size()), 2, RoundingMode.HALF_UP);
+
+        // Anulados del mismo rango, solo como dato de contexto
+        int anulados = (int) iPagoService.listarTodos().stream()
+                .filter(p -> p.getEstado() == EstadoPago.ANULADO)
+                .filter(p -> desde == null || !p.getFecha().isBefore(desde))
+                .filter(p -> hasta == null || !p.getFecha().isAfter(hasta))
+                .count();
 
         List<String> filtros = new ArrayList<>();
         if (desde != null) filtros.add("Desde: " + desde.format(FORMATO_FECHA));
         if (hasta != null) filtros.add("Hasta: " + hasta.format(FORMATO_FECHA));
-        if (metodo != null) filtros.add("Método: " + capitalizar(metodo));
 
-        return armar("Reporte de caja", filtros, filas, resumen);
-    }
-
-
-    private <T> ReporteResponse<T> armar(String titulo, List<String> filtros, List<T> filas,
-                                         Map<String, Object> resumen) {
-        return ReporteResponse.<T>builder()
-                .titulo(titulo)
-                .filtros(filtros.isEmpty() ? "ninguno (todos los registros)" : String.join(" · ", filtros))
-                .generadoEn(LocalDateTime.now(ZONA_PERU).format(FORMATO_FECHA_HORA))
-                .resumen(resumen)
+        return RecaudacionResponse.builder()
+                .filtros(filtros.isEmpty() ? "ninguno (todos los recibos)" : String.join(" · ", filtros))
+                .generadoEn(ahora())
+                .totalRecaudado(total)
+                .recibos(emitidos.size())
+                .items(emitidos.stream().mapToInt(p -> p.getDetalles().size()).sum())
+                .promedioPorRecibo(promedio)
+                .recibosAnulados(anulados)
                 .filas(filas)
                 .build();
     }
 
-    private String normalizarPeriodo(String periodo) {
-        if (periodo == null || periodo.isBlank()) {
-            return null;
+    private RecaudacionResponse.Fila fila(String clave, String etiqueta, int cantidad,
+                                          BigDecimal monto, BigDecimal total) {
+        return RecaudacionResponse.Fila.builder()
+                .clave(clave)
+                .etiqueta(etiqueta)
+                .cantidad(cantidad)
+                .monto(monto)
+                .porcentaje(porcentaje(monto, total))
+                .build();
+    }
+
+
+    // ---------------------------------------------------------------- Morosidad
+
+    @Override
+    public MorosidadResponse morosidad() {
+        YearMonth actual = YearMonth.now(ZONA_PERU);
+
+        // Solo cargos de puestos de socios, sin anulados
+        List<CargoResponse> cargos = iCargoService.listar(null, null, null, null, null).stream()
+                .filter(c -> c.getSocioId() != null)
+                .filter(c -> c.getEstado() != EstadoCargo.ANULADO)
+                .toList();
+
+        List<CargoResponse> vencidos = cargos.stream()
+                .filter(c -> c.getEstado() == EstadoCargo.PENDIENTE)
+                .filter(c -> YearMonth.parse(c.getPeriodo()).isBefore(actual))
+                .toList();
+        BigDecimal deudaVencida = sumar(vencidos, CargoResponse::getMonto);
+
+        BigDecimal deudaVigente = sumar(cargos.stream()
+                .filter(c -> c.getEstado() == EstadoCargo.PENDIENTE)
+                .filter(c -> !YearMonth.parse(c.getPeriodo()).isBefore(actual))
+                .toList(), CargoResponse::getMonto);
+
+        // Tasa = lo vencido sobre todo lo emitido en periodos vencidos (pendiente + pagado)
+        BigDecimal emitidoVencido = sumar(cargos.stream()
+                .filter(c -> YearMonth.parse(c.getPeriodo()).isBefore(actual))
+                .toList(), CargoResponse::getMonto);
+
+        int sociosActivos = (int) iSocioService.listarTodos().stream()
+                .filter(s -> Boolean.TRUE.equals(s.getActivo()))
+                .count();
+
+        // Antiguedad: 1, 2, 3 y 4 o mas meses de atraso
+        Map<Integer, List<CargoResponse>> porAtraso = vencidos.stream()
+                .collect(Collectors.groupingBy(c ->
+                        (int) Math.min(4, ChronoUnit.MONTHS.between(YearMonth.parse(c.getPeriodo()), actual))));
+        String[] etiquetasAtraso = {"1 mes de atraso", "2 meses de atraso", "3 meses de atraso", "4 meses o más"};
+        List<MorosidadResponse.Fila> porAntiguedad = new ArrayList<>();
+        for (int meses = 1; meses <= 4; meses++) {
+            porAntiguedad.add(filaMorosidad(etiquetasAtraso[meses - 1],
+                    porAtraso.getOrDefault(meses, List.of()), deudaVencida));
         }
-        String limpio = periodo.trim();
-        if (!limpio.matches(PERIODO_REGEX)) {
+
+        return MorosidadResponse.builder()
+                .generadoEn(ahora())
+                .periodoActual(actual.toString())
+                .deudaVencida(deudaVencida)
+                .deudaVigente(deudaVigente)
+                .cargosVencidos(vencidos.size())
+                .sociosMorosos(contarSocios(vencidos))
+                .sociosActivos(sociosActivos)
+                .tasaMorosidad(porcentaje(deudaVencida, emitidoVencido))
+                .porAntiguedad(porAntiguedad)
+                .porConcepto(agruparMorosidad(vencidos, CargoResponse::getConceptoNombre, deudaVencida))
+                .porSeccion(agruparMorosidad(vencidos,
+                        c -> c.getPuestoSeccion() == null ? SIN_SECCION : c.getPuestoSeccion(), deudaVencida))
+                .build();
+    }
+
+    private List<MorosidadResponse.Fila> agruparMorosidad(List<CargoResponse> vencidos,
+                                                          Function<CargoResponse, String> criterio,
+                                                          BigDecimal deudaVencida) {
+        return vencidos.stream()
+                .collect(Collectors.groupingBy(criterio))
+                .entrySet().stream()
+                .map(e -> filaMorosidad(e.getKey(), e.getValue(), deudaVencida))
+                .sorted(Comparator.comparing(MorosidadResponse.Fila::getMonto).reversed()
+                        .thenComparing(MorosidadResponse.Fila::getEtiqueta, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    private MorosidadResponse.Fila filaMorosidad(String etiqueta, List<CargoResponse> cargos,
+                                                 BigDecimal deudaVencida) {
+        BigDecimal monto = sumar(cargos, CargoResponse::getMonto);
+        return MorosidadResponse.Fila.builder()
+                .etiqueta(etiqueta)
+                .cargos(cargos.size())
+                .socios(contarSocios(cargos))
+                .monto(monto)
+                .porcentaje(porcentaje(monto, deudaVencida))
+                .build();
+    }
+
+    private int contarSocios(List<CargoResponse> cargos) {
+        Set<Integer> socios = cargos.stream().map(CargoResponse::getSocioId).collect(Collectors.toSet());
+        return socios.size();
+    }
+
+
+    // ---------------------------------------------------------------- Utilidades
+
+    private void validarRango(LocalDate desde, LocalDate hasta) {
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "El periodo debe tener el formato AAAA-MM (ejemplo: 2026-11)");
+                    "La fecha 'desde' no puede ser posterior a la fecha 'hasta'");
         }
-        return limpio;
     }
 
-    private String describirAlcance(LoteEmisionResponse lote) {
-        String alcance = lote.getAlcance() == null ? "" : lote.getAlcance();
-        return switch (alcance) {
-            case "SECCION" -> "Sección: " + lote.getSeccion();
-            case "SOCIO" -> "Socio: " + lote.getSocioNombre();
-            default -> "Todos los puestos";
-        };
+    private String ahora() {
+        return LocalDateTime.now(ZONA_PERU).format(FORMATO_FECHA_HORA);
     }
 
-    private BigDecimal totalPorMetodo(List<PagoResponse> pagos, MetodoPago metodo) {
-        return pagos.stream()
-                .filter(p -> p.getMetodo() == metodo)
-                .map(p -> nz(p.getTotal()))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    private BigDecimal porcentaje(BigDecimal parte, BigDecimal total) {
+        if (total == null || total.signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        return parte.multiply(CIEN).divide(total, 1, RoundingMode.HALF_UP);
     }
 
     private BigDecimal sumarPorEstado(List<CargoResponse> cargos, EstadoCargo estado) {
-        return cargos.stream()
-                .filter(c -> c.getEstado() == estado)
-                .map(c -> nz(c.getMonto()))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return sumar(cargos.stream().filter(c -> c.getEstado() == estado).toList(), CargoResponse::getMonto);
     }
 
     private <T> BigDecimal sumar(List<T> lista, Function<T, BigDecimal> monto) {
         return lista.stream()
                 .map(item -> nz(monto.apply(item)))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-    }
-
-    private <T> int contar(List<T> lista, Predicate<T> condicion) {
-        return (int) lista.stream().filter(condicion).count();
     }
 
     private BigDecimal nz(BigDecimal valor) {

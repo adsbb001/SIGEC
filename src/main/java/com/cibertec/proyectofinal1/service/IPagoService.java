@@ -14,4 +14,5 @@ public interface IPagoService {
     PagoResponse crear(PagoRequest request);
     PagoResponse anular(Integer id, AnularPagoRequest request);
     List<PagoResponse> listarPorFecha(LocalDate fecha);
+    List<PagoResponse> listarPorSocio(Integer socioId);
 }

@@ -9,4 +9,6 @@ import java.util.List;
 @Repository
 public interface IPagoDetalleRepository extends JpaRepository<PagoDetalleEntity,Integer> {
     List<PagoDetalleEntity> findByPagoId(Integer pagoId);
+
+    List<PagoDetalleEntity> findByCargo_Socio_Id(Integer socioId);
 }
